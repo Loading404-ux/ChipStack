@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #0C110E;
+  --color-surface: #131A16;
+  --color-surface-border: #1F2B24;
+  --color-surface-active: #18261E;
+  --color-surface-active-border: #23864E;
+  --color-emerald-primary: #1E8E4E;
+  --color-emerald-hover: #25A35A;
+  --color-emerald-money: #22C55E;
+  --color-amber-turn: #EAB308;
+  --color-crimson-danger: #EF4444;
+  --color-slate-info: #3B82F6;
+  --color-text-primary: #F3F4F6;
+  --color-text-secondary: #8B9890;
+  --color-text-muted: #526058;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #0C110E;
+    color: #F3F4F6;
+    font-family: var(--font-sans);
+  }
+}
+
+.font-money {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-card {
+  background-color: #131A16;
+  border: 1px solid #1F2B24;
+  border-radius: 0.75rem;
+}

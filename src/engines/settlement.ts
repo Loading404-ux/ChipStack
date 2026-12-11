@@ -10,13 +10,30 @@ export interface PlayerPnLEntry {
 }
 
 export function getRankedLeaderboard(session: GameSession): PlayerPnLEntry[] {
-  const entries: PlayerPnLEntry[] = session.players.map((p) => ({
-    id: p.id,
-    name: p.name,
-    initialDeposit: p.initialDeposit,
-    finalBalance: p.balance,
-    netPnL: p.balance - p.initialDeposit,
-  }));
+  const hasUnsettledBets = session.players.some((p) => p.currentRoundBet > 0);
+  if (session.pot > 0 || hasUnsettledBets) {
+    throw new Error('Cannot compute settlement while chips remain unsettled in pot or active bets.');
+  }
+
+  const entries: PlayerPnLEntry[] = session.players.map((p) => {
+    if (p.isDealer && session.isPlayerDealer) {
+      return {
+        id: p.id,
+        name: p.name,
+        initialDeposit: p.initialDeposit,
+        finalBalance: session.houseBalance,
+        netPnL: session.houseBalance - p.initialDeposit,
+      };
+    }
+
+    return {
+      id: p.id,
+      name: p.name,
+      initialDeposit: p.initialDeposit,
+      finalBalance: p.balance,
+      netPnL: p.balance - p.initialDeposit,
+    };
+  });
 
   if (session.gameType === 'blackjack' && !session.isPlayerDealer) {
     entries.push({

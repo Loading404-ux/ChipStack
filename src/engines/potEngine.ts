@@ -20,7 +20,8 @@ export type PotAction =
   | { type: 'FOLD'; playerId: string }
   | { type: 'FALSE_CHALLENGE_PENALTY'; challengerId: string }
   | { type: 'AWARD_POT'; winnerIds: string[] }
-  | { type: 'AWARD_SIDE_POTS'; awards: { potAmount: number; winnerIds: string[] }[] };
+  | { type: 'AWARD_SIDE_POTS'; awards: { potAmount: number; winnerIds: string[] }[] }
+  | { type: 'CANCEL_ROUND' };
 
 export function createPotSession(params: {
   id: string;
@@ -86,11 +87,24 @@ function findNextIndex(
   return fromIndex;
 }
 
+function findPrevIndex(
+  players: Player[],
+  fromIndex: number,
+  predicate: (p: Player) => boolean
+): number {
+  const n = players.length;
+  for (let step = 1; step < n; step++) {
+    const idx = (fromIndex - step + n) % n;
+    if (predicate(players[idx])) return idx;
+  }
+  return -1;
+}
+
 function deductWithFloor(
   player: Player,
   requiredAmount: number
 ): { updatedPlayer: Player; actualWager: number } {
-  if (requiredAmount <= 0 || player.balance <= 0) {
+  if (!Number.isFinite(requiredAmount) || requiredAmount <= 0 || player.balance <= 0) {
     return { updatedPlayer: player, actualWager: 0 };
   }
 
@@ -154,25 +168,25 @@ function distributePotAmount(
   winnerIds: string[],
   dealerIndex: number
 ): Player[] {
-  const eligible = players.filter((p) => winnerIds.includes(p.id));
+  const winnerSet = new Set(winnerIds);
+  const eligible = players.filter((p) => winnerSet.has(p.id));
   if (eligible.length === 0 || potAmount <= 0) return players;
 
   const share = Math.floor(potAmount / eligible.length);
   const remainder = potAmount % eligible.length;
 
-  // Find eligible winner closest clockwise to dealerIndex
-  let remainderWinnerId = eligible[0].id;
+  let remainderWinnerId = '';
   const n = players.length;
   for (let step = 1; step <= n; step++) {
     const idx = (dealerIndex + step) % n;
-    if (winnerIds.includes(players[idx].id)) {
+    if (winnerSet.has(players[idx].id)) {
       remainderWinnerId = players[idx].id;
       break;
     }
   }
 
   return players.map((p) => {
-    if (!winnerIds.includes(p.id)) return p;
+    if (!winnerSet.has(p.id)) return p;
     const extra = p.id === remainderWinnerId ? remainder : 0;
     return {
       ...p,
@@ -223,31 +237,27 @@ export function computeSidePots(players: Player[]): SidePot[] {
 }
 
 function handleStartRound(session: GameSession): GameSession {
+  if (session.pot > 0) return session;
+
+  const fundedCount = session.players.filter((p) => p.balance > 0).length;
+  if (fundedCount < 2) return session;
+
   let pot = session.pot;
   const players = session.players.map((p) => ({ ...p }));
 
   if (session.gameType === 'poker') {
-    const activeIndices = players
-      .map((p, idx) => ({ p, idx }))
-      .filter(({ p }) => p.balance > 0)
-      .map(({ idx }) => idx);
-
-    if (activeIndices.length < 2) return session;
-
     const sbAmount = Math.floor(session.minStake / 2);
     const bbAmount = session.minStake;
 
     let sbIndex: number;
     let bbIndex: number;
 
-    if (activeIndices.length === 2) {
-      sbIndex = activeIndices[0];
-      bbIndex = activeIndices[1];
-      const dealerPos = activeIndices.indexOf(session.dealerIndex);
-      if (dealerPos !== -1) {
-        sbIndex = activeIndices[dealerPos];
-        bbIndex = activeIndices[(dealerPos + 1) % 2];
-      }
+    if (fundedCount === 2) {
+      sbIndex =
+        players[session.dealerIndex]?.balance > 0
+          ? session.dealerIndex
+          : findNextIndex(players, session.dealerIndex, (p) => p.balance > 0);
+      bbIndex = findNextIndex(players, sbIndex, (p) => p.balance > 0);
     } else {
       sbIndex = findNextIndex(players, session.dealerIndex, (p) => p.balance > 0);
       bbIndex = findNextIndex(players, sbIndex, (p) => p.balance > 0);
@@ -300,15 +310,16 @@ function handleStartRound(session: GameSession): GameSession {
 }
 
 export function potReducer(session: GameSession, action: PotAction): GameSession {
-  if (session.isEnded) return session;
+  if (session.isEnded || session.engineMode !== 'pot') return session;
 
   switch (action.type) {
     case 'START_ROUND':
       return handleStartRound(session);
 
     case 'TOGGLE_SEEN': {
+      if (session.gameType !== 'teen-patti') return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       if (player.status !== 'blind') return session;
 
@@ -319,8 +330,9 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'TEEN_PATTI_CALL': {
+      if (session.gameType !== 'teen-patti') return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       if (!isActionableStatus(player.status)) return session;
 
@@ -337,8 +349,9 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'TEEN_PATTI_RAISE': {
+      if (session.gameType !== 'teen-patti') return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       if (!isActionableStatus(player.status)) return session;
 
@@ -346,26 +359,45 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
         player.status === 'seen' ? 4 * session.currentStake : 2 * session.currentStake;
       const { updatedPlayer, actualWager } = deductWithFloor(player, required);
       const players = session.players.map((p, i) => (i === idx ? updatedPlayer : p));
+      const isFullRaise = actualWager === required;
 
       return {
         ...session,
         players,
         pot: session.pot + actualWager,
-        currentStake: 2 * session.currentStake,
+        currentStake: isFullRaise ? 2 * session.currentStake : session.currentStake,
         activePlayerIndex: advanceTurn({ ...session, players }, idx),
       };
     }
 
     case 'SIDE_SHOW': {
+      if (session.gameType !== 'teen-patti') return session;
       const reqIdx = session.players.findIndex((p) => p.id === action.requesterId);
       const loserIdx = session.players.findIndex((p) => p.id === action.loserId);
-      if (reqIdx === -1 || loserIdx === -1) return session;
+      if (reqIdx === -1 || loserIdx === -1 || reqIdx !== session.activePlayerIndex) {
+        return session;
+      }
 
       const requester = session.players[reqIdx];
       if (requester.status !== 'seen') return session;
 
       const nonFoldedCount = session.players.filter((p) => isNonFoldedStatus(p.status)).length;
       if (nonFoldedCount < 3) return session;
+
+      const prevActiveIdx = findPrevIndex(session.players, reqIdx, (p) =>
+        isNonFoldedStatus(p.status)
+      );
+      if (
+        prevActiveIdx === -1 ||
+        prevActiveIdx === reqIdx ||
+        session.players[prevActiveIdx].status !== 'seen'
+      ) {
+        return session;
+      }
+
+      if (loserIdx !== reqIdx && loserIdx !== prevActiveIdx) {
+        return session;
+      }
 
       const { updatedPlayer, actualWager } = deductWithFloor(
         requester,
@@ -390,8 +422,9 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'SHOW': {
+      if (session.gameType !== 'teen-patti') return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       const nonFoldedCount = session.players.filter((p) => isNonFoldedStatus(p.status)).length;
       if (nonFoldedCount !== 2 || !isActionableStatus(player.status)) return session;
@@ -408,8 +441,9 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'POKER_CHECK': {
+      if (session.gameType !== 'poker') return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       if (!isActionableStatus(player.status)) return session;
       if (player.currentRoundBet !== session.highestRoundBet) return session;
@@ -421,8 +455,9 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'POKER_CALL': {
+      if (session.gameType !== 'poker') return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       if (!isActionableStatus(player.status)) return session;
 
@@ -439,8 +474,10 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'POKER_RAISE': {
+      if (session.gameType !== 'poker') return session;
+      if (!Number.isFinite(action.targetBet)) return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       if (!isActionableStatus(player.status)) return session;
 
@@ -465,8 +502,9 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'POKER_ALL_IN': {
+      if (session.gameType !== 'poker') return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
-      if (idx === -1) return session;
+      if (idx === -1 || idx !== session.activePlayerIndex) return session;
       const player = session.players[idx];
       if (!isActionableStatus(player.status) || player.balance <= 0) return session;
 
@@ -507,10 +545,13 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'FOLD': {
+      if (session.pot === 0) return session;
+      const nonFoldedCount = session.players.filter((p) => isNonFoldedStatus(p.status)).length;
+      if (nonFoldedCount <= 1) return session;
       const idx = session.players.findIndex((p) => p.id === action.playerId);
       if (idx === -1) return session;
       const player = session.players[idx];
-      if (!isNonFoldedStatus(player.status)) return session;
+      if (!isActionableStatus(player.status)) return session;
 
       const players = session.players.map((p, i) =>
         i === idx ? { ...p, status: 'folded' as const } : p
@@ -519,11 +560,15 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
       return {
         ...session,
         players,
-        activePlayerIndex: advanceTurn({ ...session, players }, idx),
+        activePlayerIndex:
+          idx === session.activePlayerIndex
+            ? advanceTurn({ ...session, players }, idx)
+            : session.activePlayerIndex,
       };
     }
 
     case 'FALSE_CHALLENGE_PENALTY': {
+      if (session.gameType !== 'bluff') return session;
       const idx = session.players.findIndex((p) => p.id === action.challengerId);
       if (idx === -1) return session;
       const player = session.players[idx];
@@ -538,10 +583,19 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'AWARD_POT': {
+      const validWinnerIds = Array.from(new Set(action.winnerIds)).filter((id) => {
+        const p = session.players.find((pl) => pl.id === id);
+        return p !== undefined && isNonFoldedStatus(p.status);
+      });
+
+      if (session.pot > 0 && validWinnerIds.length === 0) {
+        return session;
+      }
+
       const updatedPlayers = distributePotAmount(
         session.players,
         session.pot,
-        action.winnerIds,
+        validWinnerIds,
         session.dealerIndex
       );
       return resetAfterAward({
@@ -551,8 +605,25 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
     }
 
     case 'AWARD_SIDE_POTS': {
-      let updatedPlayers = session.players.map((p) => ({ ...p }));
+      let totalAwarded = 0;
+      const normalizedAwards: { potAmount: number; winnerIds: string[] }[] = [];
+
       for (const award of action.awards) {
+        if (!Number.isFinite(award.potAmount) || award.potAmount < 0) return session;
+        const validWinnerIds = Array.from(new Set(award.winnerIds)).filter((id) => {
+          const p = session.players.find((pl) => pl.id === id);
+          return p !== undefined && isNonFoldedStatus(p.status);
+        });
+
+        if (award.potAmount > 0 && validWinnerIds.length === 0) return session;
+        totalAwarded += award.potAmount;
+        normalizedAwards.push({ potAmount: award.potAmount, winnerIds: validWinnerIds });
+      }
+
+      if (totalAwarded !== session.pot) return session;
+
+      let updatedPlayers = session.players.map((p) => ({ ...p }));
+      for (const award of normalizedAwards) {
         updatedPlayers = distributePotAmount(
           updatedPlayers,
           award.potAmount,
@@ -564,6 +635,35 @@ export function potReducer(session: GameSession, action: PotAction): GameSession
         ...session,
         players: updatedPlayers,
       });
+    }
+
+    case 'CANCEL_ROUND': {
+      if (session.pot === 0) return session;
+      const players = session.players.map((p) => {
+        const refunded = p.balance + p.totalRoundContribution;
+        return {
+          ...p,
+          balance: refunded,
+          currentRoundBet: 0,
+          totalRoundContribution: 0,
+          status:
+            refunded === 0
+              ? ('bust' as const)
+              : session.gameType === 'teen-patti'
+                ? ('blind' as const)
+                : ('active' as const),
+        };
+      });
+      const nextActive = findNextIndex(players, session.dealerIndex, (p) => p.status !== 'bust');
+      return {
+        ...session,
+        players,
+        pot: 0,
+        currentStake: session.minStake,
+        highestRoundBet: 0,
+        street: session.gameType === 'poker' ? 'pre-flop' : undefined,
+        activePlayerIndex: nextActive,
+      };
     }
   }
 }

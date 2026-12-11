@@ -1,0 +1,549 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Award,
+  Check,
+  Coins,
+  Eye,
+  Flame,
+  Gavel,
+  Play,
+  ShieldAlert,
+  TrendingUp,
+  XCircle,
+} from 'lucide-react';
+import type { HouseAction } from '../../engines/houseEngine';
+import type { PotAction } from '../../engines/potEngine';
+import type { GameSession, Player } from '../../types/game';
+
+interface ActionDockProps {
+  session: GameSession;
+  selectedMultiplier: number;
+  onDispatchPot: (action: PotAction) => void;
+  onDispatchHouse: (action: HouseAction) => void;
+  onOpenWinnerModal: () => void;
+}
+
+function buildDefaultBjBets(session: GameSession): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const p of session.players) {
+    if (!p.isDealer && p.status !== 'bust') {
+      next[p.id] = String(Math.min(p.balance, session.minStake));
+    }
+  }
+  return next;
+}
+
+function isActionableStatus(status: Player['status']): boolean {
+  return status !== 'folded' && status !== 'bust' && status !== 'all-in';
+}
+
+export function ActionDock({
+  session,
+  selectedMultiplier,
+  onDispatchPot,
+  onDispatchHouse,
+  onOpenWinnerModal,
+}: ActionDockProps) {
+  const [bjBets, setBjBets] = useState<Record<string, string>>(() =>
+    buildDefaultBjBets(session)
+  );
+
+  useEffect(() => {
+    setBjBets(buildDefaultBjBets(session));
+  }, [session.id, session.roundNumber]);
+
+  if (session.isEnded) return null;
+
+  // Blackjack House Engine Dock
+  if (session.engineMode === 'house') {
+    const bettors = session.players.filter((p) => !p.isDealer && p.status !== 'bust');
+    const hasPlacedBets = session.players.some((p) => !p.isDealer && p.currentRoundBet > 0);
+
+    let bjValidationError: string | null = null;
+    const parsedBets: Record<string, number> = {};
+    let totalWagered = 0;
+
+    for (const p of bettors) {
+      const raw = (bjBets[p.id] ?? '').trim();
+      const val = raw === '' ? 0 : Number(raw);
+      if (!Number.isInteger(val) || val < 0) {
+        bjValidationError = `${p.name}'s bet must be a whole number.`;
+        break;
+      }
+      if (val > p.balance) {
+        bjValidationError = `${p.name}'s bet (₹${val}) exceeds their balance (₹${p.balance}).`;
+        break;
+      }
+      if (val > 0 && val < session.minStake && p.balance >= session.minStake) {
+        bjValidationError = `${p.name}'s bet must be ₹0 (sit out) or at least ₹${session.minStake}.`;
+        break;
+      }
+      parsedBets[p.id] = val;
+      totalWagered += val;
+    }
+
+    if (!bjValidationError && !hasPlacedBets && totalWagered === 0) {
+      bjValidationError = 'At least one player must place a bet to deal.';
+    }
+
+    const handlePlaceAllBets = () => {
+      if (bjValidationError) return;
+      onDispatchHouse({ type: 'PLACE_BETS', bets: parsedBets });
+    };
+
+    return (
+      <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl space-y-3 px-4 py-3.5 sm:px-6">
+          {!hasPlacedBets ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+                  Round #{session.roundNumber} — Lock Player Wagers
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next: Record<string, string> = {};
+                    for (const p of bettors) {
+                      next[p.id] = String(Math.min(p.balance, session.minStake * selectedMultiplier));
+                    }
+                    setBjBets(next);
+                  }}
+                  className="font-money rounded-md border border-surface-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-amber-turn hover:border-amber-turn/50"
+                >
+                  Set All to ₹{session.minStake * selectedMultiplier} (+{selectedMultiplier}x)
+                </button>
+              </div>
+
+              <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto sm:max-h-none sm:grid-cols-4">
+                {bettors.map((p) => (
+                  <label
+                    key={p.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-surface-border bg-surface px-3 py-2"
+                  >
+                    <span className="truncate text-xs font-medium text-text-primary">{p.name}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={p.balance}
+                      step={1}
+                      value={bjBets[p.id] ?? ''}
+                      onChange={(e) =>
+                        setBjBets((prev) => ({
+                          ...prev,
+                          [p.id]: e.target.value,
+                        }))
+                      }
+                      className="font-money w-20 rounded border border-surface-border bg-canvas px-2 py-1 text-right text-xs font-semibold text-emerald-money outline-none focus:border-surface-active-border"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              {bjValidationError && (
+                <div className="flex items-center gap-2 rounded-lg border border-crimson-danger/40 bg-crimson-danger/10 px-3 py-2 text-xs font-medium text-crimson-danger">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                  <span>{bjValidationError}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={bjValidationError !== null}
+                onClick={handlePlaceAllBets}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-primary px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-hover disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Coins className="h-4 w-4" />
+                <span>Lock Bets &amp; Deal Hand</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-text-secondary">
+                Bets locked for <span className="font-semibold text-text-primary">Round #{session.roundNumber}</span>. Resolve each player&apos;s outcome against the Dealer.
+              </div>
+              <button
+                type="button"
+                onClick={onOpenWinnerModal}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-hover sm:flex-initial"
+              >
+                <Gavel className="h-4 w-4" />
+                <span>Resolve Hand</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Pot Engine Dock (Teen Patti, Poker, Bluff)
+  const fundedCount = session.players.filter((p) => p.balance > 0).length;
+  const activePlayer = session.players[session.activePlayerIndex];
+
+  if (session.pot === 0) {
+    return (
+      <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="text-xs text-text-secondary">
+            {fundedCount < 2
+              ? 'Fewer than 2 funded players remain. End Game to view final settlement.'
+              : `Ready for Round #${session.roundNumber}. Collect ${
+                  session.gameType === 'poker'
+                    ? `SB ₹${Math.floor(session.minStake / 2)} / BB ₹${session.minStake}`
+                    : `Boot / Ante ₹${session.minStake}`
+                } to begin.`}
+          </div>
+          <button
+            type="button"
+            disabled={fundedCount < 2}
+            onClick={() => onDispatchPot({ type: 'START_ROUND' })}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-hover disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+          >
+            <Play className="h-4 w-4 fill-current" />
+            <span>Start Round #{session.roundNumber}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const nonFoldedPlayers = session.players.filter(
+    (p) => p.status !== 'folded' && p.status !== 'bust'
+  );
+
+  // Sole remaining non-folded player wins immediately
+  if (nonFoldedPlayers.length === 1) {
+    const soleWinner = nonFoldedPlayers[0];
+    return (
+      <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="text-xs text-text-secondary">
+            All opponents folded. <span className="font-semibold text-emerald-money">{soleWinner.name}</span> wins the pot.
+          </div>
+          <button
+            type="button"
+            onClick={() => onDispatchPot({ type: 'AWARD_POT', winnerIds: [soleWinner.id] })}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-primary px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-hover sm:w-auto"
+          >
+            <Award className="h-4 w-4" />
+            <span>Award ₹{session.pot} to {soleWinner.name}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Bluff dock: any non-bust player can incur a false challenge penalty
+  if (session.gameType === 'bluff') {
+    return (
+      <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
+        <div className="mx-auto max-w-6xl space-y-2.5 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-text-secondary">
+              Tap a player to apply False Challenge Penalty (+₹{session.minStake} to pot):
+            </span>
+            <button
+              type="button"
+              onClick={onOpenWinnerModal}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-hover"
+            >
+              <Award className="h-3.5 w-3.5" />
+              <span>Award Pot (₹{session.pot})</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {nonFoldedPlayers.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={p.balance === 0}
+                onClick={() =>
+                  onDispatchPot({ type: 'FALSE_CHALLENGE_PENALTY', challengerId: p.id })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-turn/40 bg-amber-turn/10 px-3 py-2 text-xs font-semibold text-amber-turn hover:bg-amber-turn/20 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ShieldAlert className="h-3.5 w-3.5" />
+                <span>{p.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // All remaining players are All-In (no actionable seats left)
+  const anyActionable = nonFoldedPlayers.some((p) => isActionableStatus(p.status));
+  if (!anyActionable || !activePlayer || !isActionableStatus(activePlayer.status)) {
+    return (
+      <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="text-xs text-text-secondary">
+            All remaining players are <span className="font-semibold text-slate-info">All-In</span>. Advance street or award the pot.
+          </div>
+          <div className="flex items-center gap-2">
+            {session.gameType === 'poker' && session.street !== 'river' && (
+              <button
+                type="button"
+                onClick={() => onDispatchPot({ type: 'NEXT_STREET' })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface px-4 py-2.5 text-xs font-semibold text-text-primary hover:border-surface-active-border"
+              >
+                <span>Next Street</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenWinnerModal}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-hover"
+            >
+              <Award className="h-4 w-4" />
+              <span>Award Pot (₹{session.pot})</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Teen Patti Side-Show eligibility
+  const n = session.players.length;
+  let prevNonFoldedIdx = -1;
+  for (let step = 1; step < n; step++) {
+    const idx = (session.activePlayerIndex - step + n) % n;
+    const p = session.players[idx];
+    if (p.status !== 'folded' && p.status !== 'bust') {
+      prevNonFoldedIdx = idx;
+      break;
+    }
+  }
+  const canSideShow =
+    session.gameType === 'teen-patti' &&
+    activePlayer.status === 'seen' &&
+    nonFoldedPlayers.length >= 3 &&
+    prevNonFoldedIdx !== -1 &&
+    session.players[prevNonFoldedIdx].status === 'seen';
+
+  const canShow =
+    session.gameType === 'teen-patti' && nonFoldedPlayers.length === 2;
+
+  const pokerCallAmount = Math.max(0, session.highestRoundBet - activePlayer.currentRoundBet);
+  const pokerRaiseTarget =
+    session.highestRoundBet + session.minStake * selectedMultiplier;
+  const canPokerRaise =
+    activePlayer.currentRoundBet + activePlayer.balance >= pokerRaiseTarget;
+
+  return (
+    <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
+      <div className="mx-auto max-w-6xl space-y-2.5 px-4 py-3 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-text-secondary">Active Turn:</span>
+            <span className="rounded-md border border-amber-turn/40 bg-amber-turn/15 px-2 py-0.5 font-semibold text-amber-turn">
+              {activePlayer.name}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenWinnerModal}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-surface-active-border bg-surface-active px-3 py-1.5 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white"
+          >
+            <Award className="h-3.5 w-3.5" />
+            <span>Award Pot (₹{session.pot})</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {session.gameType === 'teen-patti' && (
+            <>
+              {activePlayer.status === 'blind' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onDispatchPot({ type: 'TOGGLE_SEEN', playerId: activePlayer.id })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-turn/40 bg-amber-turn/10 px-3.5 py-2.5 text-xs font-semibold text-amber-turn hover:bg-amber-turn/20"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  <span>See Cards</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  onDispatchPot({ type: 'TEEN_PATTI_CALL', playerId: activePlayer.id })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-hover"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>
+                  {activePlayer.status === 'seen'
+                    ? `Chaal ₹${2 * session.currentStake}`
+                    : `Blind ₹${session.currentStake}`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onDispatchPot({ type: 'TEEN_PATTI_RAISE', playerId: activePlayer.id })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-surface-active-border bg-surface-active px-3.5 py-2.5 text-xs font-semibold text-emerald-money hover:bg-emerald-primary hover:text-white"
+              >
+                <TrendingUp className="h-3.5 w-3.5" />
+                <span>
+                  Raise 2x (₹
+                  {activePlayer.status === 'seen'
+                    ? 4 * session.currentStake
+                    : 2 * session.currentStake}
+                  )
+                </span>
+              </button>
+
+              {canSideShow && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onDispatchPot({
+                        type: 'SIDE_SHOW',
+                        requesterId: activePlayer.id,
+                        loserId: session.players[prevNonFoldedIdx].id,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-info/40 bg-slate-info/10 px-3 py-2.5 text-xs font-semibold text-slate-info hover:bg-slate-info/20"
+                  >
+                    <Flame className="h-3.5 w-3.5" />
+                    <span>Side-Show: {session.players[prevNonFoldedIdx].name} Loses</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onDispatchPot({
+                        type: 'SIDE_SHOW',
+                        requesterId: activePlayer.id,
+                        loserId: activePlayer.id,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-info/40 bg-slate-info/10 px-3 py-2.5 text-xs font-semibold text-slate-info hover:bg-slate-info/20"
+                  >
+                    <Flame className="h-3.5 w-3.5" />
+                    <span>Side-Show: {activePlayer.name} Loses/Ties</span>
+                  </button>
+                </>
+              )}
+
+              {canShow && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDispatchPot({ type: 'SHOW', playerId: activePlayer.id });
+                    onOpenWinnerModal();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-turn/50 bg-amber-turn/15 px-3.5 py-2.5 text-xs font-semibold text-amber-turn hover:bg-amber-turn/25"
+                >
+                  <Award className="h-3.5 w-3.5" />
+                  <span>
+                    Show (₹
+                    {activePlayer.status === 'seen'
+                      ? 2 * session.currentStake
+                      : session.currentStake}
+                    )
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onDispatchPot({ type: 'FOLD', playerId: activePlayer.id })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-crimson-danger/40 bg-crimson-danger/10 px-3.5 py-2.5 text-xs font-semibold text-crimson-danger hover:bg-crimson-danger/20"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                <span>Fold</span>
+              </button>
+            </>
+          )}
+
+          {session.gameType === 'poker' && (
+            <>
+              {pokerCallAmount === 0 ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onDispatchPot({ type: 'POKER_CHECK', playerId: activePlayer.id })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-hover"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Check</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onDispatchPot({ type: 'POKER_CALL', playerId: activePlayer.id })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-hover"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Call ₹{Math.min(pokerCallAmount, activePlayer.balance)}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={!canPokerRaise}
+                onClick={() =>
+                  onDispatchPot({
+                    type: 'POKER_RAISE',
+                    playerId: activePlayer.id,
+                    targetBet: pokerRaiseTarget,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-surface-active-border bg-surface-active px-3.5 py-2.5 text-xs font-semibold text-emerald-money hover:bg-emerald-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <TrendingUp className="h-3.5 w-3.5" />
+                <span>Raise to ₹{pokerRaiseTarget}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onDispatchPot({ type: 'POKER_ALL_IN', playerId: activePlayer.id })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-info/40 bg-slate-info/10 px-3.5 py-2.5 text-xs font-semibold text-slate-info hover:bg-slate-info/20"
+              >
+                <Flame className="h-3.5 w-3.5" />
+                <span>All-In (₹{activePlayer.balance})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onDispatchPot({ type: 'FOLD', playerId: activePlayer.id })}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-crimson-danger/40 bg-crimson-danger/10 px-3.5 py-2.5 text-xs font-semibold text-crimson-danger hover:bg-crimson-danger/20"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                <span>Fold</span>
+              </button>
+
+              {session.street !== 'river' && (
+                <button
+                  type="button"
+                  onClick={() => onDispatchPot({ type: 'NEXT_STREET' })}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface px-3.5 py-2.5 text-xs font-semibold text-text-primary hover:border-surface-active-border"
+                >
+                  <span>Next Street</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

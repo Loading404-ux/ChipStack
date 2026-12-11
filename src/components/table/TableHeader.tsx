@@ -2,6 +2,7 @@ import { AlertTriangle, BookOpen, CheckCircle2, LogOut, Spade, Undo2 } from 'luc
 
 interface TableHeaderProps {
   onOpenRules: () => void;
+  onLogoClick?: () => void;
   showTableControls?: boolean;
   roundNumber?: number;
   isBalanced?: boolean;
@@ -12,6 +13,7 @@ interface TableHeaderProps {
 
 export function TableHeader({
   onOpenRules,
+  onLogoClick,
   showTableControls = false,
   roundNumber = 1,
   isBalanced = true,
@@ -23,9 +25,15 @@ export function TableHeader({
     <header className="sticky top-0 z-30 border-b border-surface-border bg-canvas/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-surface-active-border/60 bg-surface-active text-emerald-money shadow-sm">
+          <button
+            type="button"
+            onClick={onLogoClick}
+            disabled={!onLogoClick}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-surface-active-border/60 bg-surface-active text-emerald-money shadow-sm transition-opacity hover:opacity-85 disabled:cursor-default disabled:hover:opacity-100"
+            aria-label="Go to Dashboard"
+          >
             <Spade className="h-5 w-5 fill-current" />
-          </div>
+          </button>
           <div>
             <span className="text-lg font-bold tracking-tight text-text-primary">ChipStack</span>
             {showTableControls && (

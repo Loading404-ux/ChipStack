@@ -1,107 +1,208 @@
 import { useState } from 'react';
+import { DashboardView } from './components/dashboard/DashboardView';
+import { SidebarNav, type NavTab } from './components/layout/SidebarNav';
+import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { GameLobby } from './components/lobby/GameLobby';
 import { PlayerSetupForm, type TableSetupConfig } from './components/lobby/PlayerSetupForm';
 import { RulesDrawer } from './components/rules/RulesDrawer';
+import { RulesPageView } from './components/rules/RulesPageView';
+import { SuggestionFormView } from './components/suggestions/SuggestionFormView';
+import { ActionDock } from './components/table/ActionDock';
+import { EndGameModal } from './components/table/EndGameModal';
+import { PlayerSeatCard } from './components/table/PlayerSeatCard';
+import { PotHero } from './components/table/PotHero';
 import { TableHeader } from './components/table/TableHeader';
-import { GAME_RULES } from './data/rulesData';
+import { WinnerModal } from './components/table/WinnerModal';
+import { useGameSession } from './hooks/useGameSession';
 import type { GameType } from './types/game';
 
-type Screen = 'lobby' | 'setup' | 'table';
-
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('lobby');
+  const {
+    session,
+    canUndo,
+    isBalanced,
+    hasLiabilityWarning,
+    startSession,
+    dispatchPot,
+    dispatchHouse,
+    undo,
+    endGame,
+    clearSession,
+  } = useGameSession();
+
+  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [inSetup, setInSetup] = useState<boolean>(false);
   const [selectedGame, setSelectedGame] = useState<GameType>('teen-patti');
   const [rulesOpen, setRulesOpen] = useState<boolean>(false);
   const [rulesGame, setRulesGame] = useState<GameType>('teen-patti');
-  const [tableConfig, setTableConfig] = useState<TableSetupConfig | null>(null);
+  const [winnerModalOpen, setWinnerModalOpen] = useState<boolean>(false);
+  const [endGameModalOpen, setEndGameModalOpen] = useState<boolean>(false);
+  const [selectedMultiplier, setSelectedMultiplier] = useState<number>(1);
+
+  const handleSelectTab = (tab: NavTab) => {
+    setActiveTab(tab);
+    setInSetup(false);
+  };
 
   const handleOpenRules = (game?: GameType) => {
-    setRulesGame(game ?? selectedGame);
+    setRulesGame(game ?? session?.gameType ?? selectedGame);
     setRulesOpen(true);
   };
 
   const handleStartSetup = (game: GameType) => {
     setSelectedGame(game);
-    setScreen('setup');
+    setInSetup(true);
   };
 
   const handleLaunchTable = (config: TableSetupConfig) => {
-    setTableConfig(config);
-    setScreen('table');
+    setWinnerModalOpen(false);
+    setEndGameModalOpen(false);
+    setInSetup(false);
+    startSession(config);
+    setSelectedMultiplier(1);
   };
 
-  const handleEndGame = () => {
-    setTableConfig(null);
-    setScreen('lobby');
+  const handleConfirmEndGame = () => {
+    setWinnerModalOpen(false);
+    setEndGameModalOpen(false);
+    endGame();
   };
 
+  const handleNewGame = () => {
+    setWinnerModalOpen(false);
+    setEndGameModalOpen(false);
+    clearSession();
+    setInSetup(false);
+    setActiveTab('dashboard');
+  };
+
+  // Pre-game Dashboard Shell (Poker Core-inspired Sidebar + Bento Views)
+  if (session === null) {
+    return (
+      <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-text-primary md:flex-row">
+        <SidebarNav activeTab={activeTab} onSelectTab={handleSelectTab} />
+
+        <div
+          key={inSetup ? `setup-${selectedGame}` : activeTab}
+          className="animate-frame-in min-w-0 flex-1"
+        >
+          {inSetup ? (
+            <PlayerSetupForm
+              gameType={selectedGame}
+              onBack={() => setInSetup(false)}
+              onSubmit={handleLaunchTable}
+            />
+          ) : activeTab === 'dashboard' ? (
+            <DashboardView
+              onNavigate={handleSelectTab}
+              onQuickStartGame={handleStartSetup}
+            />
+          ) : activeTab === 'games' ? (
+            <GameLobby
+              onStartSetup={handleStartSetup}
+              onOpenRules={(game) => handleOpenRules(game)}
+            />
+          ) : activeTab === 'rules' ? (
+            <RulesPageView onStartGame={handleStartSetup} />
+          ) : (
+            <SuggestionFormView />
+          )}
+        </div>
+
+        <RulesDrawer
+          isOpen={rulesOpen}
+          activeGame={rulesGame}
+          onSelectGame={setRulesGame}
+          onClose={() => setRulesOpen(false)}
+        />
+      </div>
+    );
+  }
+
+  // Active Table & End-Game Settlement Shell
   return (
-    <div className="min-h-screen bg-[#0C110E] text-[#F3F4F6]">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-canvas text-text-primary">
       <TableHeader
         onOpenRules={() => handleOpenRules()}
-        showTableControls={screen === 'table'}
-        roundNumber={1}
-        isBalanced={true}
-        canUndo={false}
-        onEndGame={handleEndGame}
+        onLogoClick={session.isEnded ? handleNewGame : () => setEndGameModalOpen(true)}
+        showTableControls={!session.isEnded}
+        roundNumber={session.roundNumber}
+        isBalanced={isBalanced}
+        canUndo={canUndo}
+        onUndo={undo}
+        onEndGame={() => setEndGameModalOpen(true)}
       />
 
-      {screen === 'lobby' && (
-        <GameLobby
-          onStartSetup={handleStartSetup}
-          onOpenRules={(game) => handleOpenRules(game)}
-        />
-      )}
+      {!session.isEnded ? (
+        <>
+          <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-6">
+            <PotHero
+              session={session}
+              hasLiabilityWarning={hasLiabilityWarning}
+              selectedMultiplier={selectedMultiplier}
+              onSelectMultiplier={setSelectedMultiplier}
+              onDealerRebuy={(amount) =>
+                dispatchHouse({ type: 'REBUY_DEALER', amount })
+              }
+            />
 
-      {screen === 'setup' && (
-        <PlayerSetupForm
-          gameType={selectedGame}
-          onBack={() => setScreen('lobby')}
-          onSubmit={handleLaunchTable}
-        />
-      )}
+            <section
+              aria-label="Player Seats"
+              className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+            >
+              {session.players.map((player, idx) => {
+                const nonFoldedCount = session.players.filter(
+                  (p) => p.status !== 'folded' && p.status !== 'bust'
+                ).length;
+                const isActionable =
+                  player.status !== 'folded' &&
+                  player.status !== 'bust' &&
+                  player.status !== 'all-in';
+                const isActiveTurn =
+                  session.engineMode === 'pot' &&
+                  session.gameType !== 'bluff' &&
+                  session.pot > 0 &&
+                  nonFoldedCount > 1 &&
+                  idx === session.activePlayerIndex &&
+                  isActionable;
 
-      {screen === 'table' && tableConfig && (
-        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-          <div className="bento-card p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F2B24] pb-4">
-              <div>
-                <h1 className="text-xl font-bold text-[#F3F4F6]">
-                  {GAME_RULES[tableConfig.gameType].title} Table Ready
-                </h1>
-                <p className="text-xs text-[#8B9890]">
-                  {tableConfig.playerNames.length} players • Deposit{' '}
-                  <span className="font-money text-[#22C55E]">₹{tableConfig.initialDeposit}</span> •
-                  Min Stake <span className="font-money text-[#EAB308]">₹{tableConfig.minStake}</span>
-                </p>
-              </div>
-              <span className="rounded-full border border-[#23864E]/50 bg-[#18261E] px-3 py-1 text-xs font-medium text-[#22C55E]">
-                Phase 3 &amp; 4 Pending
-              </span>
-            </div>
+                return (
+                  <PlayerSeatCard
+                    key={player.id}
+                    player={player}
+                    isActiveTurn={isActiveTurn}
+                    isDealerSeat={idx === session.dealerIndex}
+                  />
+                );
+              })}
+            </section>
+          </main>
 
-            <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {tableConfig.playerNames.map((name, idx) => (
-                <div
-                  key={name}
-                  className="rounded-xl border border-[#1F2B24] bg-[#0C110E] p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-[#F3F4F6]">{name}</span>
-                    {tableConfig.isPlayerDealer && idx === 0 && (
-                      <span className="rounded-md bg-[#18261E] px-1.5 py-0.5 text-[10px] font-semibold text-[#22C55E]">
-                        DEALER
-                      </span>
-                    )}
-                  </div>
-                  <div className="font-money mt-2 text-lg font-bold text-[#22C55E]">
-                    ₹{tableConfig.initialDeposit}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </main>
+          <ActionDock
+            session={session}
+            selectedMultiplier={selectedMultiplier}
+            onDispatchPot={dispatchPot}
+            onDispatchHouse={dispatchHouse}
+            onOpenWinnerModal={() => setWinnerModalOpen(true)}
+          />
+
+          <WinnerModal
+            isOpen={winnerModalOpen}
+            session={session}
+            onClose={() => setWinnerModalOpen(false)}
+            onDispatchPot={dispatchPot}
+            onDispatchHouse={dispatchHouse}
+          />
+
+          <EndGameModal
+            isOpen={endGameModalOpen}
+            session={session}
+            onCancel={() => setEndGameModalOpen(false)}
+            onConfirmEnd={handleConfirmEndGame}
+          />
+        </>
+      ) : (
+        <LeaderboardView session={session} onNewGame={handleNewGame} />
       )}
 
       <RulesDrawer

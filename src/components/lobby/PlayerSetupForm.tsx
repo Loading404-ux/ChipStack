@@ -103,26 +103,26 @@ export function PlayerSetupForm({ gameType, onBack, onSubmit }: PlayerSetupFormP
   const isHouse = spec.engineMode === 'house';
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-3xl px-4 py-5 sm:px-6">
       <button
         type="button"
         onClick={onBack}
-        className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-text-secondary transition-colors hover:text-text-primary"
+        className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary"
       >
-        <ArrowLeft className="h-4 w-4" />
-        <span>Back to Lobby</span>
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>Back</span>
       </button>
 
-      <form noValidate onSubmit={handleSubmit} className="bento-card space-y-6 p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3 border-b border-surface-border pb-4">
+      <form noValidate onSubmit={handleSubmit} className="bento-card space-y-5 p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3 border-b border-surface-border pb-3">
           <div>
-            <h1 className="text-xl font-bold text-text-primary">{spec.title} — Table Setup</h1>
+            <h1 className="text-lg font-bold text-text-primary">{spec.title} — Table Setup</h1>
             <p className="text-xs text-text-secondary">
               Configure {minPlayers}–{maxPlayers} players, equal buy-in, and starting stake.
             </p>
           </div>
           <span
-            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
               isHouse
                 ? 'border-slate-info/40 bg-slate-info/10 text-slate-info'
                 : 'border-surface-active-border/50 bg-surface-active text-emerald-money'

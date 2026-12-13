@@ -1,13 +1,20 @@
-import { BookOpen, Coins, Play, ShieldCheck, Users } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, Bot, Coins, Play, ShieldCheck, Users } from 'lucide-react';
 import { GAME_LIST } from '../../data/rulesData';
 import type { GameType } from '../../types/game';
 
 interface GameLobbyProps {
   onStartSetup: (game: GameType) => void;
+  onStartPcMatch: (game: GameType) => void;
   onOpenRules: (game: GameType) => void;
 }
 
-export function GameLobby({ onStartSetup, onOpenRules }: GameLobbyProps) {
+export function GameLobby({
+  onStartSetup,
+  onStartPcMatch,
+  onOpenRules,
+}: GameLobbyProps) {
+  const [playMode, setPlayMode] = useState<'friends' | 'pc'>('friends');
   return (
     <main className="mx-auto w-full max-w-6xl space-y-4 px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -20,11 +27,42 @@ export function GameLobby({ onStartSetup, onOpenRules }: GameLobbyProps) {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-surface-active-border/40 bg-surface-active px-2.5 py-1 text-[11px] font-medium text-emerald-money">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          <span>100% Client-Side • Zero-Sum</span>
+        <div className="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setPlayMode('friends')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              playMode === 'friends'
+                ? 'bg-surface-active text-emerald-money'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Friends Table</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlayMode('pc')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              playMode === 'pc'
+                ? 'bg-surface-active text-amber-turn'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Bot className="h-3.5 w-3.5" />
+            <span>PC vs. Player (1v1)</span>
+          </button>
         </div>
       </div>
+
+      {playMode === 'pc' && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-turn/30 bg-amber-turn/10 px-3.5 py-2.5 text-xs text-amber-turn">
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span>
+            1v1 House AI Mode: Wagers and payouts settle directly against your signed-in Wallet balance.
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {GAME_LIST.map((game) => {
@@ -78,11 +116,13 @@ export function GameLobby({ onStartSetup, onOpenRules }: GameLobbyProps) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onStartSetup(game.id)}
+                  onClick={() =>
+                    playMode === 'pc' ? onStartPcMatch(game.id) : onStartSetup(game.id)
+                  }
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-hover"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>Start Table</span>
+                  <span>{playMode === 'pc' ? 'Play 1v1 vs PC' : 'Start Table'}</span>
                 </button>
                 <button
                   type="button"

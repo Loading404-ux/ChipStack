@@ -52,12 +52,30 @@ export function ActionDock({
     const first = session.players.find((p) => !p.isDealer && p.status !== 'bust');
     return first?.id ?? '';
   });
+  const [pokerRaiseInput, setPokerRaiseInput] = useState<string>(() =>
+    String(session.highestRoundBet + session.minStake)
+  );
 
   useEffect(() => {
     setBjBets(buildDefaultBjBets(session));
     const first = session.players.find((p) => !p.isDealer && p.status !== 'bust');
     setSelectedBjPlayerId(first?.id ?? '');
   }, [session.id, session.roundNumber]);
+
+  useEffect(() => {
+    if (session.gameType !== 'poker') return;
+    const active = session.players[session.activePlayerIndex];
+    const minTarget = session.highestRoundBet + session.minStake;
+    const maxTarget = active ? active.currentRoundBet + active.balance : minTarget;
+    setPokerRaiseInput(String(Math.min(maxTarget, minTarget)));
+  }, [
+    session.gameType,
+    session.roundNumber,
+    session.street,
+    session.highestRoundBet,
+    session.activePlayerIndex,
+    session.minStake,
+  ]);
 
   if (session.isEnded) return null;
 
@@ -561,10 +579,14 @@ export function ActionDock({
     session.gameType === 'teen-patti' && nonFoldedPlayers.length === 2;
 
   const pokerCallAmount = Math.max(0, session.highestRoundBet - activePlayer.currentRoundBet);
-  const pokerRaiseTarget =
-    session.highestRoundBet + session.minStake * selectedMultiplier;
-  const canPokerRaise =
-    activePlayer.currentRoundBet + activePlayer.balance >= pokerRaiseTarget;
+  const minPokerRaiseTarget = session.highestRoundBet + session.minStake;
+  const maxPokerRaiseTarget = activePlayer.currentRoundBet + activePlayer.balance;
+  const parsedRaiseTarget = Number(pokerRaiseInput.trim() || '0');
+  const isCustomRaiseValid =
+    Number.isInteger(parsedRaiseTarget) &&
+    parsedRaiseTarget > session.highestRoundBet &&
+    parsedRaiseTarget <= maxPokerRaiseTarget &&
+    (parsedRaiseTarget >= minPokerRaiseTarget || parsedRaiseTarget === maxPokerRaiseTarget);
 
   return (
     <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
@@ -580,10 +602,10 @@ export function ActionDock({
           <button
             type="button"
             onClick={onOpenWinnerModal}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-surface-active-border bg-surface-active px-3 py-1.5 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-surface-active-border bg-surface-active px-3.5 py-1.5 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white"
           >
             <Award className="h-3.5 w-3.5" />
-            <span>Award Pot (₹{session.pot})</span>
+            <span>End Round &amp; Pick Winner (₹{session.pot})</span>
           </button>
         </div>
 
@@ -700,78 +722,147 @@ export function ActionDock({
           )}
 
           {session.gameType === 'poker' && (
-            <>
-              {pokerCallAmount === 0 ? (
+            <div className="flex w-full flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-secondary">
+                <span>
+                  Street: <strong className="text-text-primary uppercase">{session.street ?? 'pre-flop'}</strong>
+                  {' • '}
+                  Your Bet: <strong className="font-money text-text-primary">₹{activePlayer.currentRoundBet}</strong>
+                  {' • '}
+                  Table High: <strong className="font-money text-amber-turn">₹{session.highestRoundBet}</strong>
+                </span>
+                {nonFoldedPlayers
+                  .filter((p) => isActionableStatus(p.status))
+                  .every((p) => p.currentRoundBet === session.highestRoundBet) && (
+                  <span className="font-semibold text-emerald-money">
+                    All bets matched — ready for {session.street === 'river' ? 'End Round' : 'Next Street'}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {pokerCallAmount === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onDispatchPot({ type: 'POKER_CHECK', playerId: activePlayer.id })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-hover"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Check</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onDispatchPot({ type: 'POKER_CALL', playerId: activePlayer.id })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-hover"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    <span>Call ₹{Math.min(pokerCallAmount, activePlayer.balance)}</span>
+                  </button>
+                )}
+
+                {/* Custom Raise Input + Button */}
+                <div className="flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface p-1">
+                  <span className="pl-2 text-[11px] font-medium text-text-secondary">
+                    Raise to ₹
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={pokerRaiseInput}
+                    onChange={(e) =>
+                      setPokerRaiseInput(e.target.value.replace(/[^0-9]/g, ''))
+                    }
+                    className="font-money w-16 rounded border border-surface-border bg-canvas px-2 py-1 text-right text-xs font-semibold text-amber-turn outline-none focus:border-surface-active-border"
+                  />
+                  <button
+                    type="button"
+                    disabled={!isCustomRaiseValid}
+                    onClick={() =>
+                      onDispatchPot({
+                        type: 'POKER_RAISE',
+                        playerId: activePlayer.id,
+                        targetBet: parsedRaiseTarget,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-md bg-surface-active px-3 py-1.5 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    <span>Raise</span>
+                  </button>
+                </div>
+
+                {/* Quick Raise Increment Chips */}
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPokerRaiseInput(
+                        String(Math.min(maxPokerRaiseTarget, minPokerRaiseTarget))
+                      )
+                    }
+                    className="font-money rounded-md border border-surface-border bg-surface px-2 py-1.5 text-[11px] font-semibold text-text-secondary hover:border-surface-active-border hover:text-text-primary"
+                  >
+                    Min
+                  </button>
+                  {[100, 500, 1000].map((inc) => (
+                    <button
+                      key={inc}
+                      type="button"
+                      onClick={() => {
+                        const base = Math.max(parsedRaiseTarget, session.highestRoundBet);
+                        setPokerRaiseInput(
+                          String(Math.min(maxPokerRaiseTarget, base + inc))
+                        );
+                      }}
+                      className="font-money rounded-md border border-surface-border bg-surface px-2 py-1.5 text-[11px] font-semibold text-emerald-money hover:border-surface-active-border hover:bg-surface-active"
+                    >
+                      +₹{inc}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   type="button"
                   onClick={() =>
-                    onDispatchPot({ type: 'POKER_CHECK', playerId: activePlayer.id })
+                    onDispatchPot({ type: 'POKER_ALL_IN', playerId: activePlayer.id })
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-hover"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-info/40 bg-slate-info/10 px-3 py-2 text-xs font-semibold text-slate-info hover:bg-slate-info/20"
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Check</span>
+                  <Flame className="h-3.5 w-3.5" />
+                  <span>All-In (₹{activePlayer.balance})</span>
                 </button>
-              ) : (
+
                 <button
                   type="button"
-                  onClick={() =>
-                    onDispatchPot({ type: 'POKER_CALL', playerId: activePlayer.id })
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-primary px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-hover"
+                  onClick={() => onDispatchPot({ type: 'FOLD', playerId: activePlayer.id })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-crimson-danger/40 bg-crimson-danger/10 px-3 py-2 text-xs font-semibold text-crimson-danger hover:bg-crimson-danger/20"
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Call ₹{Math.min(pokerCallAmount, activePlayer.balance)}</span>
+                  <XCircle className="h-3.5 w-3.5" />
+                  <span>Fold</span>
                 </button>
+
+                {session.street !== 'river' && (
+                  <button
+                    type="button"
+                    onClick={() => onDispatchPot({ type: 'NEXT_STREET' })}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface px-3 py-2 text-xs font-semibold text-text-primary hover:border-surface-active-border"
+                  >
+                    <span>Next Street</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {!isCustomRaiseValid && pokerRaiseInput !== '' && (
+                <div className="text-[11px] text-amber-turn">
+                  Minimum raise is <span className="font-money font-semibold">₹{Math.min(maxPokerRaiseTarget, minPokerRaiseTarget)}</span> (max <span className="font-money font-semibold">₹{maxPokerRaiseTarget}</span>).
+                </div>
               )}
-
-              <button
-                type="button"
-                disabled={!canPokerRaise}
-                onClick={() =>
-                  onDispatchPot({
-                    type: 'POKER_RAISE',
-                    playerId: activePlayer.id,
-                    targetBet: pokerRaiseTarget,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-surface-active-border bg-surface-active px-3.5 py-2.5 text-xs font-semibold text-emerald-money hover:bg-emerald-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <TrendingUp className="h-3.5 w-3.5" />
-                <span>Raise to ₹{pokerRaiseTarget}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onDispatchPot({ type: 'POKER_ALL_IN', playerId: activePlayer.id })
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-info/40 bg-slate-info/10 px-3.5 py-2.5 text-xs font-semibold text-slate-info hover:bg-slate-info/20"
-              >
-                <Flame className="h-3.5 w-3.5" />
-                <span>All-In (₹{activePlayer.balance})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onDispatchPot({ type: 'FOLD', playerId: activePlayer.id })}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-crimson-danger/40 bg-crimson-danger/10 px-3.5 py-2.5 text-xs font-semibold text-crimson-danger hover:bg-crimson-danger/20"
-              >
-                <XCircle className="h-3.5 w-3.5" />
-                <span>Fold</span>
-              </button>
-
-              {session.street !== 'river' && (
-                <button
-                  type="button"
-                  onClick={() => onDispatchPot({ type: 'NEXT_STREET' })}
-                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-surface-border bg-surface px-3.5 py-2.5 text-xs font-semibold text-text-primary hover:border-surface-active-border"
-                >
-                  <span>Next Street</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </>
+            </div>
           )}
         </div>
       </div>

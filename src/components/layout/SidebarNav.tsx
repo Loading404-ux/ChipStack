@@ -3,7 +3,9 @@ import {
   Gamepad2,
   LayoutDashboard,
   MessageSquarePlus,
+  Plus,
   Spade,
+  Wallet,
 } from 'lucide-react';
 
 export type NavTab = 'dashboard' | 'games' | 'rules' | 'suggestions';
@@ -11,6 +13,8 @@ export type NavTab = 'dashboard' | 'games' | 'rules' | 'suggestions';
 interface SidebarNavProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
+  onOpenWallet?: () => void;
+  walletBalance?: number | null;
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -20,7 +24,12 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] =
   { id: 'suggestions', label: 'Suggestions', icon: MessageSquarePlus },
 ];
 
-export function SidebarNav({ activeTab, onSelectTab }: SidebarNavProps) {
+export function SidebarNav({
+  activeTab,
+  onSelectTab,
+  onOpenWallet,
+  walletBalance = null,
+}: SidebarNavProps) {
   return (
     <>
       {/* Desktop Left Sidebar */}
@@ -66,8 +75,23 @@ export function SidebarNav({ activeTab, onSelectTab }: SidebarNavProps) {
           </nav>
         </div>
 
-        <div className="border-t border-surface-border px-2 pt-3 text-[10px] text-text-muted">
-          © 2026 ChipStack
+        <div className="space-y-3 border-t border-surface-border pt-3">
+          {onOpenWallet && (
+            <button
+              type="button"
+              onClick={onOpenWallet}
+              className="flex w-full items-center justify-between rounded-lg border border-surface-active-border/50 bg-surface-active px-2.5 py-2 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white"
+            >
+              <span className="flex items-center gap-1.5">
+                <Wallet className="h-3.5 w-3.5" />
+                <span>{walletBalance !== null ? `₹${walletBalance.toFixed(2)}` : 'Sign In / Wallet'}</span>
+              </span>
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <div className="px-2 text-[10px] text-text-muted">
+            © 2026 ChipStack
+          </div>
         </div>
       </aside>
 
@@ -85,9 +109,18 @@ export function SidebarNav({ activeTab, onSelectTab }: SidebarNavProps) {
             </div>
             <span className="text-base font-bold text-text-primary">ChipStack</span>
           </button>
-          <span className="rounded-full border border-surface-active-border/40 bg-surface-active px-2.5 py-0.5 text-[10px] font-semibold text-emerald-money">
-            Client-Side
-          </span>
+          {onOpenWallet && (
+            <button
+              type="button"
+              onClick={onOpenWallet}
+              className="inline-flex items-center gap-1.5 rounded-full border border-surface-active-border/40 bg-surface-active px-2.5 py-1 text-[11px] font-semibold text-emerald-money"
+            >
+              <Wallet className="h-3 w-3" />
+              <span className="font-money">
+                {walletBalance !== null ? `₹${walletBalance.toFixed(2)}` : 'Wallet'}
+              </span>
+            </button>
+          )}
         </div>
 
         <nav

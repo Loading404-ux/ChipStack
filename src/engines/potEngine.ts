@@ -271,6 +271,7 @@ function handleStartRound(session: GameSession): GameSession {
     players[bbIndex] = bbResult.updatedPlayer;
     pot += bbResult.actualWager;
 
+    const postedHighest = Math.max(sbResult.actualWager, bbResult.actualWager);
     const firstToAct = findNextIndex(players, bbIndex, (p) => isActionableStatus(p.status));
 
     return {
@@ -278,7 +279,7 @@ function handleStartRound(session: GameSession): GameSession {
       players,
       pot,
       currentStake: session.minStake,
-      highestRoundBet: session.minStake,
+      highestRoundBet: postedHighest,
       street: 'pre-flop',
       activePlayerIndex: firstToAct,
     };

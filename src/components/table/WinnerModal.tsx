@@ -197,8 +197,8 @@ export function WinnerModal({
     : cleanSelectedWinners.length > 0;
 
   const confirmLabel = hasMultiplePots
-    ? 'Confirm Side-Pot Winners'
-    : `Confirm Winner${cleanSelectedWinners.length > 1 ? 's' : ''}`;
+    ? `Award ₹${session.pot} & Next Round`
+    : `Award ₹${session.pot} to Winner${cleanSelectedWinners.length > 1 ? 's' : ''} & Next Round`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
@@ -213,7 +213,7 @@ export function WinnerModal({
           <div className="flex items-center gap-2">
             <Award className="h-5 w-5 text-emerald-money" />
             <h2 className="text-base font-bold text-text-primary">
-              Award Pot — <span className="font-money text-emerald-money">₹{session.pot}</span>
+              End Round #{session.roundNumber} — <span className="font-money text-emerald-money">₹{session.pot}</span>
             </h2>
           </div>
           <button

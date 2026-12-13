@@ -285,4 +285,41 @@ describe('potEngine', () => {
     expect(pk.street).toBe('pre-flop');
     expect(isPotGameBalanced(pk)).toBe(true);
   });
+
+  it('plays Round 1 then Round 2 in Poker with remaining balances, custom raises, and rotating blinds', () => {
+    let pk = createPotSession({
+      id: 'pk-r2',
+      gameType: 'poker',
+      playerNames: ['Alice', 'Bob', 'Carol'],
+      initialDeposit: 1000,
+      minStake: 40,
+    });
+
+    // Round 1: dealer=0, SB=Bob(20), BB=Carol(40), first=Alice
+    pk = potReducer(pk, { type: 'START_ROUND' });
+    // Alice custom raises to 150
+    pk = potReducer(pk, { type: 'POKER_RAISE', playerId: 'p-1', targetBet: 150 });
+    expect(pk.highestRoundBet).toBe(150);
+    // Bob calls 130 more (total 150), Carol folds
+    pk = potReducer(pk, { type: 'POKER_CALL', playerId: 'p-2' });
+    pk = potReducer(pk, { type: 'FOLD', playerId: 'p-3' });
+    expect(pk.pot).toBe(340);
+
+    // Award Round 1 to Alice
+    pk = potReducer(pk, { type: 'AWARD_POT', winnerIds: ['p-1'] });
+    expect(pk.roundNumber).toBe(2);
+    expect(pk.pot).toBe(0);
+    expect(pk.players[0].balance).toBe(1190); // 1000 - 150 + 340
+    expect(pk.players[1].balance).toBe(850);  // 1000 - 150
+    expect(pk.players[2].balance).toBe(960);  // 1000 - 40
+    expect(isPotGameBalanced(pk)).toBe(true);
+
+    // Round 2: dealer=1 (Bob), SB=Carol(20), BB=Alice(40), first=Bob
+    pk = potReducer(pk, { type: 'START_ROUND' });
+    expect(pk.pot).toBe(60);
+    expect(pk.players[2].currentRoundBet).toBe(20);
+    expect(pk.players[0].currentRoundBet).toBe(40);
+    expect(pk.activePlayerIndex).toBe(1);
+    expect(isPotGameBalanced(pk)).toBe(true);
+  });
 });

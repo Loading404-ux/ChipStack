@@ -1,7 +1,8 @@
 # ARCHITECTURE.md — ChipStack System Design & Green Poker UI System
 
 ## 1. Core Architectural Decisions
-- **100% Client-Side Execution:** Zero backend servers, zero API routes, zero databases, and zero authentication. All betting math, state transitions, and debt settlements run synchronously in the browser via pure TypeScript reducers.
+- **Friends Table (100% Client-Side):** All pass-and-play betting math, state transitions, and debt settlements run synchronously in the browser via pure TypeScript reducers.
+- **Supabase Expansion (`docs/UPCOMIG_PLAN.md`):** Persistent Wallets, Redeem Codes, 1v1 PC Matches, and Admin Console use `@supabase/supabase-js` (`src/lib/supabase.ts`), Postgres RLS, and `SECURITY DEFINER` RPCs (`supabase/migrations/001_profiles_base.sql` and `002_wallet_pc_admin.sql`), with graceful fallback when Supabase env vars are unset.
 - **Crash-Proof Local Persistence:** Every valid state mutation serializes automatically to `localStorage` under `chipstack_session_v1`. Refreshing or closing the browser restores the active table and round without data loss.
 - **Anti-Spreadsheet UI Mandate:** HTML `<table>`, `<tr>`, and `<td>` elements are strictly banned on the active betting screen. All wagering uses elevated bento cards, status pills, a central Pot/House hero card, and a sticky bottom action dock.
 
@@ -40,6 +41,12 @@ src/
 ├── hooks/
 │   └── useGameSession.ts       # Reducer wrapper with 20-step Undo stack & localStorage sync
 └── components/
+    ├── layout/
+    │   └── SidebarNav.tsx      # Desktop sidebar / mobile tabs (Dashboard, Games, Rules, Suggestions)
+    ├── dashboard/
+    │   └── DashboardView.tsx   # Poker Core-inspired overview & quick launch
+    ├── suggestions/
+    │   └── SuggestionFormView.tsx # Local-only suggestion form
     ├── lobby/
     │   ├── GameLobby.tsx       # 2x2 bento grid for Teen Patti, Poker, Blackjack, Bluff
     │   └── PlayerSetupForm.tsx # Player count, names, equal initial deposit, and min stake

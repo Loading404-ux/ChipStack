@@ -1,7 +1,9 @@
-import { AlertTriangle, BookOpen, CheckCircle2, LogOut, Spade, Undo2 } from 'lucide-react';
+import { AlertTriangle, BookOpen, CheckCircle2, LogOut, Plus, Spade, Undo2, Wallet } from 'lucide-react';
 
 interface TableHeaderProps {
   onOpenRules: () => void;
+  onOpenWallet?: () => void;
+  walletBalance?: number | null;
   onLogoClick?: () => void;
   showTableControls?: boolean;
   roundNumber?: number;
@@ -13,6 +15,8 @@ interface TableHeaderProps {
 
 export function TableHeader({
   onOpenRules,
+  onOpenWallet,
+  walletBalance = null,
   onLogoClick,
   showTableControls = false,
   roundNumber = 1,
@@ -61,6 +65,24 @@ export function TableHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {onOpenWallet && (
+            <button
+              type="button"
+              onClick={onOpenWallet}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-surface-active-border/50 bg-surface-active px-2.5 py-2 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white"
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              {walletBalance !== null ? (
+                <>
+                  <span className="font-money">₹{walletBalance.toFixed(2)}</span>
+                  <Plus className="h-3 w-3" />
+                </>
+              ) : (
+                <span>Wallet</span>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenRules}

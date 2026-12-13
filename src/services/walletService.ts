@@ -23,7 +23,10 @@ export interface WalletTransaction {
   created_at: string;
 }
 
-export async function fetchWalletState(explicitUserId?: string): Promise<WalletProfile | null> {
+export async function fetchWalletState(
+  explicitUserId?: string,
+  clerkFallback?: { email?: string | null; displayName?: string | null }
+): Promise<WalletProfile | null> {
   const client = getSupabaseClient();
   if (!isSupabaseConfigured || !client) return null;
   let targetUserId = explicitUserId;
@@ -39,17 +42,39 @@ export async function fetchWalletState(explicitUserId?: string): Promise<WalletP
     .from('profiles')
     .select('id, email, display_name, wallet_balance, role, is_frozen')
     .eq('id', targetUserId)
-    .single();
+    .maybeSingle();
 
   if (error) throw new Error(error.message || 'Failed to load wallet profile.');
-  if (!data) return null;
+
+  let profileRow = data;
+  if (!profileRow && clerkFallback) {
+    const { data: upserted, error: upsertErr } = await client
+      .from('profiles')
+      .upsert(
+        {
+          id: targetUserId,
+          email: clerkFallback.email ?? null,
+          display_name: clerkFallback.displayName ?? 'Player',
+        },
+        { onConflict: 'id' }
+      )
+      .select('id, email, display_name, wallet_balance, role, is_frozen')
+      .maybeSingle();
+
+    if (upsertErr) {
+      throw new Error(upsertErr.message || 'Failed to initialize wallet profile.');
+    }
+    profileRow = upserted;
+  }
+
+  if (!profileRow) return null;
   return {
-    id: data.id,
-    email: data.email,
-    display_name: data.display_name,
-    wallet_balance: Number(data.wallet_balance ?? 0),
-    role: data.role === 'admin' ? 'admin' : 'player',
-    is_frozen: Boolean(data.is_frozen),
+    id: profileRow.id,
+    email: profileRow.email,
+    display_name: profileRow.display_name,
+    wallet_balance: Number(profileRow.wallet_balance ?? 0),
+    role: profileRow.role === 'admin' ? 'admin' : 'player',
+    is_frozen: Boolean(profileRow.is_frozen),
   };
 }
 

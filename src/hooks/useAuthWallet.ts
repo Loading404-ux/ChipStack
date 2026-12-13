@@ -28,23 +28,29 @@ export function useAuthWallet() {
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const requestIdRef = useRef(0);
 
-  const refreshWallet = useCallback(async (explicitUserId?: string) => {
-    if (!isSupabaseConfigured || !supabase) return;
-    const reqId = ++requestIdRef.current;
-    setWalletError(null);
-    try {
-      const [prof, txs] = await Promise.all([
-        fetchWalletState(explicitUserId),
-        fetchWalletTransactions(explicitUserId),
-      ]);
-      if (reqId !== requestIdRef.current) return;
-      setProfile(prof);
-      setTransactions(txs);
-    } catch (err) {
-      if (reqId !== requestIdRef.current) return;
-      setWalletError(err instanceof Error ? err.message : 'Failed to load wallet.');
-    }
-  }, []);
+  const refreshWallet = useCallback(
+    async (
+      explicitUserId?: string,
+      clerkFallback?: { email?: string | null; displayName?: string | null }
+    ) => {
+      if (!isSupabaseConfigured || !supabase) return;
+      const reqId = ++requestIdRef.current;
+      setWalletError(null);
+      try {
+        const [prof, txs] = await Promise.all([
+          fetchWalletState(explicitUserId, clerkFallback),
+          fetchWalletTransactions(explicitUserId),
+        ]);
+        if (reqId !== requestIdRef.current) return;
+        setProfile(prof);
+        setTransactions(txs);
+      } catch (err) {
+        if (reqId !== requestIdRef.current) return;
+        setWalletError(err instanceof Error ? err.message : 'Failed to load wallet.');
+      }
+    },
+    []
+  );
 
   // Sync Clerk session into Supabase when Clerk is configured
   useEffect(() => {
@@ -64,7 +70,10 @@ export function useAuthWallet() {
           email: clerkUserState.user.primaryEmailAddress?.emailAddress,
         } as User;
         setUser(mappedUser);
-        void refreshWallet(clerkUserState.user.id).finally(() => setLoading(false));
+        void refreshWallet(clerkUserState.user.id, {
+          email: clerkUserState.user.primaryEmailAddress?.emailAddress ?? null,
+          displayName: clerkUserState.user.fullName || clerkUserState.user.firstName || null,
+        }).finally(() => setLoading(false));
       }
     } else {
       setActiveSupabaseClient(supabase);

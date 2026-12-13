@@ -10,7 +10,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { SignInButton } from '@clerk/clerk-react';
+import { SignInButton } from '@clerk/react';
 import type { User } from '@supabase/supabase-js';
 import { isClerkConfigured } from '../../lib/supabase';
 import type { WalletProfile, WalletTransaction } from '../../services/walletService';

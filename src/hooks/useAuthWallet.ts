@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAuth as useClerkAuth, useUser as useClerkUser } from '@clerk/clerk-react';
+import { useAuth as useClerkAuth, useUser as useClerkUser } from '@clerk/react';
 import type { User } from '@supabase/supabase-js';
 import {
   createClerkSupabaseClient,

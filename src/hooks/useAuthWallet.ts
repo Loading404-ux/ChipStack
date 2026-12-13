@@ -89,17 +89,6 @@ export function useAuthWallet() {
     []
   );
 
-  const signInWithGoogle = useCallback(async () => {
-    if (!supabase) throw new Error('Supabase is not configured.');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: window.location.origin,
-      },
-    });
-    if (error) throw new Error(error.message);
-  }, []);
-
   const signOut = useCallback(async () => {
     if (!supabase) return;
     requestIdRef.current += 1;
@@ -131,7 +120,6 @@ export function useAuthWallet() {
     redeemVoucher,
     signInWithEmail,
     signUpWithEmail,
-    signInWithGoogle,
     signOut,
   };
 }

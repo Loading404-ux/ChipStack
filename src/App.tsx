@@ -223,7 +223,6 @@ export default function App() {
           onRedeem={authWallet.redeemVoucher}
           onSignInEmail={authWallet.signInWithEmail}
           onSignUpEmail={authWallet.signUpWithEmail}
-          onSignInGoogle={authWallet.signInWithGoogle}
           onSignOut={authWallet.signOut}
         />
       </div>
@@ -337,7 +336,6 @@ export default function App() {
         onRedeem={authWallet.redeemVoucher}
         onSignInEmail={authWallet.signInWithEmail}
         onSignUpEmail={authWallet.signUpWithEmail}
-        onSignInGoogle={authWallet.signInWithGoogle}
         onSignOut={authWallet.signOut}
       />
     </div>

@@ -10,7 +10,9 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { SignInButton } from '@clerk/clerk-react';
 import type { User } from '@supabase/supabase-js';
+import { isClerkConfigured } from '../../lib/supabase';
 import type { WalletProfile, WalletTransaction } from '../../services/walletService';
 
 interface WalletDrawerProps {
@@ -25,7 +27,6 @@ interface WalletDrawerProps {
   onRedeem: (code: string) => Promise<{ newBalance: number; creditedAmount: number }>;
   onSignInEmail: (email: string, password: string) => Promise<void>;
   onSignUpEmail: (email: string, password: string, displayName: string) => Promise<void>;
-  onSignInGoogle: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 
@@ -41,7 +42,6 @@ export function WalletDrawer({
   onRedeem,
   onSignInEmail,
   onSignUpEmail,
-  onSignInGoogle,
   onSignOut,
 }: WalletDrawerProps) {
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
@@ -82,18 +82,6 @@ export function WalletDrawer({
       }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Authentication failed.');
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleGoogleSignIn = async () => {
-    setAuthError(null);
-    setAuthBusy(true);
-    try {
-      await onSignInGoogle();
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setAuthBusy(false);
     }
@@ -198,20 +186,16 @@ export function WalletDrawer({
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={() => void handleGoogleSignIn()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg border border-surface-border bg-surface px-4 py-2.5 text-xs font-semibold text-text-primary transition-colors hover:border-surface-active-border disabled:opacity-50"
-              >
-                <span>Continue with Google</span>
-              </button>
-
-              <div className="flex items-center gap-2 text-[11px] text-text-muted">
-                <div className="h-px flex-1 bg-surface-border" />
-                <span>or with email</span>
-                <div className="h-px flex-1 bg-surface-border" />
-              </div>
+              {isClerkConfigured && (
+                <SignInButton mode="modal">
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-surface-active-border/60 bg-surface-active px-4 py-2.5 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white"
+                  >
+                    <span>Continue with Clerk (Google / Email)</span>
+                  </button>
+                </SignInButton>
+              )}
 
               <form onSubmit={handleAuthSubmit} className="bento-card space-y-3 p-4">
                 <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-canvas p-1">

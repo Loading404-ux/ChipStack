@@ -153,6 +153,24 @@ export function RulesDrawer({
               ))}
             </div>
           </section>
+
+          {spec.specialMoves && spec.specialMoves.length > 0 && (
+            <section className="space-y-2.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+                Special Player Actions
+              </h3>
+              <div className="space-y-2">
+                {spec.specialMoves.map((move) => (
+                  <div key={move.name} className="bento-card p-3.5">
+                    <div className="text-xs font-semibold text-amber-turn">{move.name}</div>
+                    <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                      {move.summary}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </aside>
     </div>

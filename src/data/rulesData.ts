@@ -110,6 +110,23 @@ export const GAME_RULES: Record<GameType, GameRuleSpec> = {
       { label: 'J, Q, K', value: '10 points' },
       { label: 'Ace', value: '1 or 11 points (11 unless over 21)' },
     ],
+    specialMoves: [
+      {
+        name: 'Double Down',
+        summary:
+          'Match your original bet on your first 2 cards to draw 1 final card and stand. Wins or loses the doubled wager.',
+      },
+      {
+        name: 'Split Pairs',
+        summary:
+          'Divide two equal-value cards into two separate hands with an equal second bet. Split Aces get 1 card each (21 pays 1:1, not 3:2).',
+      },
+      {
+        name: 'Insurance (2:1)',
+        summary:
+          'When Dealer shows an Ace, wager up to 50% of your bet that Dealer has Blackjack (pays 2:1). Holders of Blackjack may take Even Money (1:1).',
+      },
+    ],
     handRankings: [
       { rank: 1, name: 'Natural Blackjack', example: 'A♠ K♦ (21)', description: 'Initial 2 cards equal 21. Pays 3:2 (1.5x profit) unless Dealer also has Blackjack.' },
       { rank: 2, name: 'Standard Win', example: '20 vs. Dealer 18', description: 'Closer to 21 than Dealer, or Dealer busts. Pays 1:1 (1x profit).' },
@@ -119,7 +136,7 @@ export const GAME_RULES: Record<GameType, GameRuleSpec> = {
     bettingFlow: [
       'Wager: Players lock in bets (>= minStake) before cards are dealt.',
       'Initial Deal: Players receive 2 face-up cards; Dealer receives 1 face-up and 1 face-down hole card.',
-      'Player Turns: Hit (draw) or Stand (hold). Exceeding 21 is an immediate Bust.',
+      'Player Turns: Hit, Stand, Double Down (2x bet for 1 card), Split Pairs (equal second bet), or take Insurance (when Dealer shows Ace). Exceeding 21 is an immediate Bust.',
       'Dealer Turn: Dealer reveals hole card and must Hit on 16 or less and Stand on 17 or higher.',
     ],
   },

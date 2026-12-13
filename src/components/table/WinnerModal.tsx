@@ -55,10 +55,16 @@ export function WinnerModal({
       (p) => !p.isDealer && p.currentRoundBet > 0
     );
 
+    const resolutionHands = activeBettors.flatMap((p) =>
+      p.splitHands && p.splitHands.length > 0
+        ? p.splitHands.map((h) => ({ id: h.id, name: h.name, bet: h.bet }))
+        : [{ id: p.id, name: p.name, bet: p.currentRoundBet }]
+    );
+
     const handleResolve = () => {
       const outcomes: Record<string, BlackjackOutcome> = {};
-      for (const p of activeBettors) {
-        outcomes[p.id] = bjOutcomes[p.id] ?? 'win';
+      for (const h of resolutionHands) {
+        outcomes[h.id] = bjOutcomes[h.id] ?? 'win';
       }
       onDispatchHouse({ type: 'RESOLVE_HAND', outcomes });
       onClose();
@@ -91,16 +97,16 @@ export function WinnerModal({
           </div>
 
           <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
-            {activeBettors.map((p) => {
-              const current = bjOutcomes[p.id] ?? 'win';
+            {resolutionHands.map((h) => {
+              const current = bjOutcomes[h.id] ?? 'win';
               return (
                 <div
-                  key={p.id}
+                  key={h.id}
                   className="rounded-xl border border-surface-border bg-canvas p-3"
                 >
                   <div className="mb-2 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-text-primary">{p.name}</span>
-                    <span className="font-money text-amber-turn">Bet: ₹{p.currentRoundBet}</span>
+                    <span className="font-semibold text-text-primary">{h.name}</span>
+                    <span className="font-money text-amber-turn">Bet: ₹{h.bet}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                     {BJ_OUTCOMES.map((opt) => (
@@ -108,7 +114,7 @@ export function WinnerModal({
                         key={opt.value}
                         type="button"
                         onClick={() =>
-                          setBjOutcomes((prev) => ({ ...prev, [p.id]: opt.value }))
+                          setBjOutcomes((prev) => ({ ...prev, [h.id]: opt.value }))
                         }
                         className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                           current === opt.value

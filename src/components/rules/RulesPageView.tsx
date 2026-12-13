@@ -120,24 +120,44 @@ export function RulesPageView({ onStartGame }: RulesPageViewProps) {
           </div>
         </section>
 
-        {/* Betting Flow */}
-        <section className="space-y-2.5 lg:col-span-5">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
-            Betting &amp; Table Flow
-          </h3>
-          <div className="bento-card space-y-2.5 p-3.5">
-            {spec.bettingFlow.map((step, index) => (
-              <div
-                key={step}
-                className="flex items-start gap-2 text-[11px] leading-relaxed text-text-secondary"
-              >
-                <span className="font-money mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#1A241E] text-[10px] font-semibold text-emerald-money">
-                  {index + 1}
-                </span>
-                <span>{step}</span>
-              </div>
-            ))}
+        {/* Betting Flow & Special Moves */}
+        <section className="space-y-4 lg:col-span-5">
+          <div className="space-y-2.5">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
+              Betting &amp; Table Flow
+            </h3>
+            <div className="bento-card space-y-2.5 p-3.5">
+              {spec.bettingFlow.map((step, index) => (
+                <div
+                  key={step}
+                  className="flex items-start gap-2 text-[11px] leading-relaxed text-text-secondary"
+                >
+                  <span className="font-money mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#1A241E] text-[10px] font-semibold text-emerald-money">
+                    {index + 1}
+                  </span>
+                  <span>{step}</span>
+                </div>
+              ))}
+            </div>
           </div>
+
+          {spec.specialMoves && spec.specialMoves.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">
+                Special Player Actions
+              </h3>
+              <div className="space-y-2">
+                {spec.specialMoves.map((move) => (
+                  <div key={move.name} className="bento-card p-3">
+                    <div className="text-xs font-semibold text-amber-turn">{move.name}</div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-text-secondary">
+                      {move.summary}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </main>

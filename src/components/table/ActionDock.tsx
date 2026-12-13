@@ -48,9 +48,15 @@ export function ActionDock({
   const [bjBets, setBjBets] = useState<Record<string, string>>(() =>
     buildDefaultBjBets(session)
   );
+  const [selectedBjPlayerId, setSelectedBjPlayerId] = useState<string>(() => {
+    const first = session.players.find((p) => !p.isDealer && p.status !== 'bust');
+    return first?.id ?? '';
+  });
 
   useEffect(() => {
     setBjBets(buildDefaultBjBets(session));
+    const first = session.players.find((p) => !p.isDealer && p.status !== 'bust');
+    setSelectedBjPlayerId(first?.id ?? '');
   }, [session.id, session.roundNumber]);
 
   if (session.isEnded) return null;
@@ -59,6 +65,7 @@ export function ActionDock({
   if (session.engineMode === 'house') {
     const bettors = session.players.filter((p) => !p.isDealer && p.status !== 'bust');
     const hasPlacedBets = session.players.some((p) => !p.isDealer && p.currentRoundBet > 0);
+    const activeBettors = session.players.filter((p) => !p.isDealer && p.currentRoundBet > 0);
 
     let bjValidationError: string | null = null;
     const parsedBets: Record<string, number> = {};
@@ -92,11 +99,53 @@ export function ActionDock({
       onDispatchHouse({ type: 'PLACE_BETS', bets: parsedBets });
     };
 
+    const selectedSetupPlayer =
+      bettors.find((p) => p.id === selectedBjPlayerId) ?? bettors[0];
+
+    const handleQuickAddBet = (addAmount: number | 'all-in') => {
+      if (!selectedSetupPlayer) return;
+      const pid = selectedSetupPlayer.id;
+      const currentVal = Number((bjBets[pid] ?? '').trim() || '0');
+      const nextVal =
+        addAmount === 'all-in'
+          ? selectedSetupPlayer.balance
+          : Math.min(selectedSetupPlayer.balance, currentVal + addAmount);
+      setBjBets((prev) => ({ ...prev, [pid]: String(nextVal) }));
+    };
+
+    const selectableHands = activeBettors.flatMap((p) =>
+      p.splitHands && p.splitHands.length > 0
+        ? p.splitHands.map((h) => ({
+            handId: h.id,
+            handName: h.name,
+            handBet: h.bet,
+            parent: p,
+            isSplitHand: true,
+          }))
+        : [
+            {
+              handId: p.id,
+              handName: p.name,
+              handBet: p.currentRoundBet,
+              parent: p,
+              isSplitHand: false,
+            },
+          ]
+    );
+
+    const selectedHand =
+      selectableHands.find((h) => h.handId === selectedBjPlayerId) ?? selectableHands[0];
+    const selectedLockedPlayer = selectedHand?.parent;
+    const selectedInsCost = selectedLockedPlayer
+      ? Math.floor(selectedLockedPlayer.currentRoundBet / 2)
+      : 0;
+    const selectedHasIns = (selectedLockedPlayer?.insuranceBet ?? 0) > 0;
+
     return (
       <div className="sticky bottom-0 z-20 border-t border-surface-border bg-canvas/95 backdrop-blur-md">
         <div className="mx-auto max-w-6xl space-y-3 px-4 py-3.5 sm:px-6">
           {!hasPlacedBets ? (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
                   Round #{session.roundNumber} — Lock Player Wagers
@@ -116,29 +165,75 @@ export function ActionDock({
                 </button>
               </div>
 
+              {/* Quick-add chip bar for the selected player */}
+              {selectedSetupPlayer && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-border bg-surface px-3 py-2">
+                  <div className="text-xs text-text-secondary">
+                    Quick Add for{' '}
+                    <span className="font-semibold text-amber-turn">
+                      {selectedSetupPlayer.name}
+                    </span>
+                    <span className="ml-1.5 text-[11px] text-text-muted">
+                      (Max ₹{selectedSetupPlayer.balance})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[100, 500, 1000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => handleQuickAddBet(amt)}
+                        className="font-money rounded-lg border border-surface-border bg-canvas px-2.5 py-1 text-[11px] font-semibold text-emerald-money transition-colors hover:border-surface-active-border hover:bg-surface-active"
+                      >
+                        +₹{amt}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => handleQuickAddBet('all-in')}
+                      className="rounded-lg border border-slate-info/40 bg-slate-info/10 px-2.5 py-1 text-[11px] font-semibold text-slate-info transition-colors hover:bg-slate-info/20"
+                    >
+                      All-In
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto sm:max-h-none sm:grid-cols-4">
-                {bettors.map((p) => (
-                  <label
-                    key={p.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-surface-border bg-surface px-3 py-2"
-                  >
-                    <span className="truncate text-xs font-medium text-text-primary">{p.name}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={p.balance}
-                      step={1}
-                      value={bjBets[p.id] ?? ''}
-                      onChange={(e) =>
-                        setBjBets((prev) => ({
-                          ...prev,
-                          [p.id]: e.target.value,
-                        }))
-                      }
-                      className="font-money w-20 rounded border border-surface-border bg-canvas px-2 py-1 text-right text-xs font-semibold text-emerald-money outline-none focus:border-surface-active-border"
-                    />
-                  </label>
-                ))}
+                {bettors.map((p) => {
+                  const isSelected = selectedSetupPlayer?.id === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => setSelectedBjPlayerId(p.id)}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors ${
+                        isSelected
+                          ? 'border-amber-turn/60 bg-surface-active'
+                          : 'border-surface-border bg-surface hover:border-surface-active-border/50'
+                      }`}
+                    >
+                      <span className="truncate text-xs font-medium text-text-primary">
+                        {p.name}
+                      </span>
+                      <div className="flex items-center gap-1 rounded-lg border border-surface-border bg-canvas px-2 py-1 focus-within:border-surface-active-border">
+                        <span className="font-money text-xs text-text-secondary">₹</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={bjBets[p.id] ?? ''}
+                          onFocus={() => setSelectedBjPlayerId(p.id)}
+                          onChange={(e) =>
+                            setBjBets((prev) => ({
+                              ...prev,
+                              [p.id]: e.target.value.replace(/[^0-9]/g, ''),
+                            }))
+                          }
+                          className="font-money w-16 bg-transparent text-right text-xs font-semibold text-emerald-money outline-none"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               {bjValidationError && (
@@ -159,18 +254,154 @@ export function ActionDock({
               </button>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-text-secondary">
-                Bets locked for <span className="font-semibold text-text-primary">Round #{session.roundNumber}</span>. Resolve each player&apos;s outcome against the Dealer.
+            <div className="space-y-3">
+              {/* Player / Hand Selector Row + Resolve Hand */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-[11px] font-medium text-text-secondary">
+                    Select Hand:
+                  </span>
+                  {selectableHands.map((h) => {
+                    const isPicked = selectedHand?.handId === h.handId;
+                    return (
+                      <button
+                        key={h.handId}
+                        type="button"
+                        onClick={() => setSelectedBjPlayerId(h.handId)}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          isPicked
+                            ? 'border-amber-turn bg-amber-turn/15 text-amber-turn'
+                            : 'border-surface-border bg-surface text-text-secondary hover:text-text-primary'
+                        }`}
+                      >
+                        {h.handName}{' '}
+                        <span className="font-money opacity-85">
+                          (₹{h.handBet})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenWinnerModal}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-hover sm:text-sm"
+                >
+                  <Gavel className="h-4 w-4" />
+                  <span>Resolve Hand</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onOpenWinnerModal}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-primary px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-hover sm:flex-initial"
-              >
-                <Gavel className="h-4 w-4" />
-                <span>Resolve Hand</span>
-              </button>
+
+              {/* Selected Hand Info & 3 General Actions */}
+              {selectedHand && selectedLockedPlayer && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-border bg-surface px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                    <span className="font-semibold text-text-primary">
+                      {selectedHand.handName}
+                    </span>
+                    <span className="text-text-secondary">
+                      Bet:{' '}
+                      <span className="font-money font-semibold text-amber-turn">
+                        ₹{selectedHand.handBet}
+                      </span>
+                    </span>
+                    <span className="text-text-secondary">
+                      Stack:{' '}
+                      <span className="font-money font-semibold text-emerald-money">
+                        ₹{selectedLockedPlayer.balance}
+                      </span>
+                    </span>
+                    {selectedHasIns && (
+                      <span className="text-text-secondary">
+                        Insured:{' '}
+                        <span className="font-money font-semibold text-slate-info">
+                          ₹{selectedLockedPlayer.insuranceBet}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={selectedLockedPlayer.balance < selectedHand.handBet}
+                      onClick={() =>
+                        onDispatchHouse({
+                          type: 'DOUBLE_DOWN',
+                          playerId: selectedHand.handId,
+                        })
+                      }
+                      className="rounded-lg border border-amber-turn/40 bg-amber-turn/10 px-3 py-1.5 text-xs font-semibold text-amber-turn transition-colors hover:bg-amber-turn/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Double 2x (+₹{selectedHand.handBet})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        (selectedLockedPlayer.splitHands?.length ?? 1) >= 4 ||
+                        selectedLockedPlayer.balance < selectedHand.handBet
+                      }
+                      onClick={() =>
+                        onDispatchHouse({
+                          type: 'SPLIT_PAIR',
+                          playerId: selectedHand.handId,
+                        })
+                      }
+                      className="rounded-lg border border-slate-info/40 bg-slate-info/10 px-3 py-1.5 text-xs font-semibold text-slate-info transition-colors hover:bg-slate-info/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {(selectedLockedPlayer.splitHands?.length ?? 1) >= 4
+                        ? 'Max Splits (4)'
+                        : `Split (+₹${selectedHand.handBet})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        selectedHasIns ||
+                        selectedInsCost <= 0 ||
+                        selectedLockedPlayer.balance < selectedInsCost
+                      }
+                      onClick={() =>
+                        onDispatchHouse({
+                          type: 'PLACE_INSURANCE',
+                          playerId: selectedLockedPlayer.id,
+                        })
+                      }
+                      className="rounded-lg border border-surface-active-border/50 bg-surface-active px-3 py-1.5 text-xs font-semibold text-emerald-money transition-colors hover:bg-emerald-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {selectedHasIns
+                        ? `Insured ₹${selectedLockedPlayer.insuranceBet}`
+                        : `Insure (₹${selectedInsCost})`}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {session.players.some((p) => (p.insuranceBet ?? 0) > 0) && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-2">
+                  <span className="text-[11px] font-medium text-text-secondary">
+                    Resolve Insurance (2:1):
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onDispatchHouse({ type: 'RESOLVE_INSURANCE', dealerHasBlackjack: true })
+                    }
+                    className="rounded-lg border border-emerald-money/40 bg-surface-active px-2.5 py-1 text-[11px] font-semibold text-emerald-money hover:bg-emerald-primary hover:text-white"
+                  >
+                    Dealer Has BJ (Pay 2:1)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onDispatchHouse({ type: 'RESOLVE_INSURANCE', dealerHasBlackjack: false })
+                    }
+                    className="rounded-lg border border-crimson-danger/40 bg-crimson-danger/10 px-2.5 py-1 text-[11px] font-semibold text-crimson-danger hover:bg-crimson-danger/20"
+                  >
+                    No Dealer BJ (Collect)
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -54,11 +54,16 @@
 - **Gameplay & Payout Flow:**
   1. **Wager:** Players lock in bets (`>= minStake`) before cards are dealt.
   2. **Initial Deal:** Each player receives 2 face-up cards; the Dealer receives 1 face-up card and 1 face-down hole card.
-  3. **Player Turns:** Players choose **Hit** (draw another card) or **Stand** (hold total). Exceeding `21` is an immediate **Bust** (player loses wager regardless of Dealer's hand).
+  3. **Player Turns:** Players choose **Hit** (draw another card), **Stand** (hold total), **Double Down**, **Split Pairs**, or **Insurance**:
+     - **Double Down:** Match your original wager on your first 2 cards to receive **one and only one** additional card, then stand.
+     - **Split Pairs:** If your first 2 cards have equal value, place a second equal bet to split into two independent hands (split Aces typically receive 1 card each, and 21 on a split Ace pays `1:1` rather than `3:2`).
+     - **Insurance:** Optional side bet (up to `50%` of your main wager) offered when the Dealer's upcard is an Ace; pays `2:1` if the Dealer has Blackjack (or take **Even Money** `1:1` if you also hold Blackjack).
+     - Exceeding `21` is an immediate **Bust** (player loses wager regardless of Dealer's hand).
   4. **Dealer Turn:** Dealer reveals the hole card and must **Hit** on `16` or less and **Stand** on `17` or higher.
   5. **Payouts:**
      - **Natural Blackjack** (initial 2 cards equal `21`): Pays `3:2` (`1.5x` profit) unless Dealer also has Blackjack (**Push**).
      - **Standard Win** (closer to `21` than Dealer, or Dealer busts): Pays `1:1` (`1x` profit).
+     - **Insurance Win** (Dealer has Blackjack): Pays `2:1` on the insurance side bet.
      - **Push** (exact tie with Dealer): Original wager returned (`0` profit/loss).
 
 ---

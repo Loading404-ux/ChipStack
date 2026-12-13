@@ -135,4 +135,102 @@ describe('houseEngine', () => {
     expect(session.players[1].status).toBe('active');
     expect(isHouseGameBalanced(session)).toBe(true);
   });
+
+  it('supports DOUBLE_DOWN on locked Blackjack bets with zero-sum conservation', () => {
+    let session = createBlackjackSession({
+      id: 'bj-dd',
+      playerNames: ['Alice', 'Short'],
+      initialDeposit: 150,
+      minStake: 50,
+      isPlayerDealer: false,
+    });
+
+    session = houseReducer(session, {
+      type: 'PLACE_BETS',
+      bets: { 'p-1': 50, 'p-2': 100 },
+    });
+
+    // Alice has 100 left -> can double 50 to 100
+    session = houseReducer(session, { type: 'DOUBLE_DOWN', playerId: 'p-1' });
+    expect(session.players[0].currentRoundBet).toBe(100);
+    expect(session.players[0].balance).toBe(50);
+
+    // Short has 50 left < 100 bet -> DOUBLE_DOWN is rejected
+    const unchanged = houseReducer(session, { type: 'DOUBLE_DOWN', playerId: 'p-2' });
+    expect(unchanged).toBe(session);
+    expect(isHouseGameBalanced(session)).toBe(true);
+  });
+
+  it('supports SPLIT_PAIR into .1/.2 hands with independent outcomes and PLACE_INSURANCE (2:1)', () => {
+    let session = createBlackjackSession({
+      id: 'bj-split-ins',
+      playerNames: ['Sayan', 'Bob'],
+      initialDeposit: 400,
+      minStake: 50,
+      isPlayerDealer: false,
+    });
+
+    session = houseReducer(session, {
+      type: 'PLACE_BETS',
+      bets: { 'p-1': 100, 'p-2': 100 },
+    });
+
+    // Sayan splits pair -> Sayan.1 (100) & Sayan.2 (100), balance 200
+    session = houseReducer(session, { type: 'SPLIT_PAIR', playerId: 'p-1' });
+    expect(session.players[0].splitHands).toEqual([
+      { id: 'p-1.1', name: 'Sayan.1', bet: 100 },
+      { id: 'p-1.2', name: 'Sayan.2', bet: 100 },
+    ]);
+    expect(session.players[0].currentRoundBet).toBe(200);
+    expect(session.players[0].balance).toBe(200);
+    expect(isHouseGameBalanced(session)).toBe(true);
+
+    // Re-split Sayan.1 -> Sayan.1.1 (100), Sayan.1.2 (100), Sayan.2 (100), balance 100
+    session = houseReducer(session, { type: 'SPLIT_PAIR', playerId: 'p-1.1' });
+    expect(session.players[0].splitHands).toEqual([
+      { id: 'p-1.1.1', name: 'Sayan.1.1', bet: 100 },
+      { id: 'p-1.1.2', name: 'Sayan.1.2', bet: 100 },
+      { id: 'p-1.2', name: 'Sayan.2', bet: 100 },
+    ]);
+    expect(session.players[0].currentRoundBet).toBe(300);
+    expect(session.players[0].balance).toBe(100);
+    expect(isHouseGameBalanced(session)).toBe(true);
+
+    // Double down Sayan.1.1 from 100 to 200 (balance 0)
+    session = houseReducer(session, { type: 'DOUBLE_DOWN', playerId: 'p-1.1.1' });
+    expect(session.players[0].splitHands?.[0].bet).toBe(200);
+    expect(session.players[0].balance).toBe(0);
+    expect(isHouseGameBalanced(session)).toBe(true);
+
+    // Bob takes insurance (50% of 100 = 50 -> balance 250, insuranceBet 50)
+    session = houseReducer(session, { type: 'PLACE_INSURANCE', playerId: 'p-2' });
+    expect(session.players[1].insuranceBet).toBe(50);
+    expect(session.players[1].balance).toBe(250);
+    expect(isHouseGameBalanced(session)).toBe(true);
+
+    // Dealer has BJ -> Insurance pays 2:1 (+100 profit, +150 returned to Bob, houseBalance -100)
+    session = houseReducer(session, {
+      type: 'RESOLVE_INSURANCE',
+      dealerHasBlackjack: true,
+    });
+    expect(session.players[1].balance).toBe(400);
+    expect(session.players[1].insuranceBet).toBe(0);
+    expect(session.houseBalance).toBe(-100);
+
+    // Sayan.1.1 wins (+200 profit -> +400), Sayan.1.2 loses (-100), Sayan.2 wins (+100 -> +200), Bob pushes (+100 -> 500)
+    session = houseReducer(session, {
+      type: 'RESOLVE_HAND',
+      outcomes: {
+        'p-1.1.1': 'win',
+        'p-1.1.2': 'lose',
+        'p-1.2': 'win',
+        'p-2': 'push',
+      },
+    });
+    expect(session.players[0].balance).toBe(600);
+    expect(session.players[0].splitHands).toBeUndefined();
+    expect(session.players[1].balance).toBe(500);
+    expect(session.houseBalance).toBe(-300);
+    expect(isHouseGameBalanced(session)).toBe(true);
+  });
 });

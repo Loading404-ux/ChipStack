@@ -12,6 +12,12 @@ export type PlayerStatus =
 
 export type PokerStreet = 'pre-flop' | 'flop' | 'turn' | 'river';
 
+export interface SplitHand {
+  id: string;
+  name: string;
+  bet: number;
+}
+
 export interface Player {
   id: string;
   name: string;
@@ -20,6 +26,8 @@ export interface Player {
   status: PlayerStatus;
   currentRoundBet: number;
   totalRoundContribution: number;
+  insuranceBet?: number;
+  splitHands?: SplitHand[];
   isDealer?: boolean;
 }
 
@@ -69,6 +77,7 @@ export interface GameRuleSpec {
   defaultMinStake: number;
   rankingsHeading?: string;
   cardValues?: { label: string; value: string }[];
+  specialMoves?: { name: string; summary: string }[];
   handRankings: HandRankItem[];
   bettingFlow: string[];
 }

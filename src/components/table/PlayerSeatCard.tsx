@@ -108,6 +108,18 @@ export function PlayerSeatCard({
             ₹{player.currentRoundBet}
           </span>
         </div>
+        {player.splitHands && player.splitHands.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {player.splitHands.map((h) => (
+              <span
+                key={h.id}
+                className="font-money rounded border border-slate-info/40 bg-slate-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-info"
+              >
+                {h.name}: ₹{h.bet}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 import type { PcMatchOutcome } from '../engines/pcGameEngine';
 import type { GameType } from '../types/game';
 
@@ -8,7 +8,8 @@ export async function recordPcMatch(params: {
   outcome: PcMatchOutcome;
   payout: number;
 }): Promise<{ newBalance: number; matchId: string }> {
-  if (!isSupabaseConfigured || !supabase) {
+  const client = getSupabaseClient();
+  if (!isSupabaseConfigured || !client) {
     throw new Error('Supabase is not configured.');
   }
 
@@ -20,7 +21,7 @@ export async function recordPcMatch(params: {
     throw new Error('Payout must be a non-negative number.');
   }
 
-  const { data, error } = await supabase.rpc('play_pc_round', {
+  const { data, error } = await client.rpc('play_pc_round', {
     p_game_type: params.gameType,
     p_wager: params.wager,
     p_outcome: params.outcome,

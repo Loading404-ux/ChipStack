@@ -1,4 +1,4 @@
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase';
 
 export interface WalletProfile {
   id: string;
@@ -23,17 +23,22 @@ export interface WalletTransaction {
   created_at: string;
 }
 
-export async function fetchWalletState(): Promise<WalletProfile | null> {
-  if (!isSupabaseConfigured || !supabase) return null;
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
+export async function fetchWalletState(explicitUserId?: string): Promise<WalletProfile | null> {
+  const client = getSupabaseClient();
+  if (!isSupabaseConfigured || !client) return null;
+  let targetUserId = explicitUserId;
+  if (!targetUserId) {
+    const {
+      data: { user },
+    } = await client.auth.getUser();
+    if (!user) return null;
+    targetUserId = user.id;
+  }
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from('profiles')
     .select('id, email, display_name, wallet_balance, role, is_frozen')
-    .eq('id', user.id)
+    .eq('id', targetUserId)
     .single();
 
   if (error) throw new Error(error.message || 'Failed to load wallet profile.');
@@ -51,17 +56,18 @@ export async function fetchWalletState(): Promise<WalletProfile | null> {
 export async function fetchWalletTransactions(
   userId?: string
 ): Promise<WalletTransaction[]> {
-  if (!isSupabaseConfigured || !supabase) return [];
+  const client = getSupabaseClient();
+  if (!isSupabaseConfigured || !client) return [];
   let targetUserId = userId;
   if (!targetUserId) {
     const {
       data: { user },
-    } = await supabase.auth.getUser();
+    } = await client.auth.getUser();
     if (!user) return [];
     targetUserId = user.id;
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await client
     .from('wallet_transactions')
     .select('id, tx_type, amount, balance_after, reference_note, created_at')
     .eq('user_id', targetUserId)
@@ -83,7 +89,8 @@ export async function fetchWalletTransactions(
 export async function redeemCode(
   rawCode: string
 ): Promise<{ newBalance: number; creditedAmount: number }> {
-  if (!isSupabaseConfigured || !supabase) {
+  const client = getSupabaseClient();
+  if (!isSupabaseConfigured || !client) {
     throw new Error('Supabase is not configured.');
   }
 
@@ -92,7 +99,7 @@ export async function redeemCode(
     throw new Error('Code must be 4–20 letters, numbers, underscores, or hyphens.');
   }
 
-  const { data, error } = await supabase.rpc('redeem_voucher_code', {
+  const { data, error } = await client.rpc('redeem_voucher_code', {
     p_code: cleanCode,
   });
 

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAuth as useClerkAuth, useUser as useClerkUser } from '@clerk/react';
+import { useAuth as useClerkAuth, useSession as useClerkSession, useUser as useClerkUser } from '@clerk/react';
 import type { User } from '@supabase/supabase-js';
 import {
   createClerkSupabaseClient,
   isClerkConfigured,
   isSupabaseConfigured,
+  setActiveSupabaseClient,
   supabase,
 } from '../lib/supabase';
 import {
@@ -18,6 +19,7 @@ import {
 export function useAuthWallet() {
   const clerkAuth = isClerkConfigured ? useClerkAuth() : null;
   const clerkUserState = isClerkConfigured ? useClerkUser() : null;
+  const clerkSessionState = isClerkConfigured ? useClerkSession() : null;
 
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<WalletProfile | null>(null);
@@ -32,7 +34,7 @@ export function useAuthWallet() {
     setWalletError(null);
     try {
       const [prof, txs] = await Promise.all([
-        fetchWalletState(),
+        fetchWalletState(explicitUserId),
         fetchWalletTransactions(explicitUserId),
       ]);
       if (reqId !== requestIdRef.current) return;
@@ -52,8 +54,11 @@ export function useAuthWallet() {
     if (!clerkAuth.isLoaded) return;
 
     if (clerkAuth.isSignedIn && clerkUserState.user) {
-      const clerkClient = createClerkSupabaseClient(() => clerkAuth.getToken());
+      const clerkClient = createClerkSupabaseClient(
+        async () => (await clerkSessionState?.session?.getToken()) ?? null
+      );
       if (clerkClient) {
+        setActiveSupabaseClient(clerkClient);
         const mappedUser = {
           id: clerkUserState.user.id,
           email: clerkUserState.user.primaryEmailAddress?.emailAddress,
@@ -62,6 +67,7 @@ export function useAuthWallet() {
         void refreshWallet(clerkUserState.user.id).finally(() => setLoading(false));
       }
     } else {
+      setActiveSupabaseClient(supabase);
       setUser(null);
       setProfile(null);
       setTransactions([]);

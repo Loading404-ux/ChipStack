@@ -18,6 +18,16 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
     })
   : null;
 
+let activeSupabaseClient: SupabaseClient | null = supabase;
+
+export function setActiveSupabaseClient(client: SupabaseClient | null): void {
+  activeSupabaseClient = client ?? supabase;
+}
+
+export function getSupabaseClient(): SupabaseClient | null {
+  return activeSupabaseClient;
+}
+
 export function createClerkSupabaseClient(
   getToken: () => Promise<string | null>
 ): SupabaseClient | null {

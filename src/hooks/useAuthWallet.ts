@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth as useClerkAuth, useUser as useClerkUser } from '@clerk/clerk-react';
 import type { User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  createClerkSupabaseClient,
+  isClerkConfigured,
+  isSupabaseConfigured,
+  supabase,
+} from '../lib/supabase';
 import {
   fetchWalletState,
   fetchWalletTransactions,
@@ -10,6 +16,9 @@ import {
 } from '../services/walletService';
 
 export function useAuthWallet() {
+  const clerkAuth = isClerkConfigured ? useClerkAuth() : null;
+  const clerkUserState = isClerkConfigured ? useClerkUser() : null;
+
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<WalletProfile | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
@@ -35,9 +44,39 @@ export function useAuthWallet() {
     }
   }, []);
 
+  // Sync Clerk session into Supabase when Clerk is configured
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isClerkConfigured || !isSupabaseConfigured || !clerkAuth || !clerkUserState) {
+      return;
+    }
+    if (!clerkAuth.isLoaded) return;
+
+    if (clerkAuth.isSignedIn && clerkUserState.user) {
+      const clerkClient = createClerkSupabaseClient(() => clerkAuth.getToken());
+      if (clerkClient) {
+        const mappedUser = {
+          id: clerkUserState.user.id,
+          email: clerkUserState.user.primaryEmailAddress?.emailAddress,
+        } as User;
+        setUser(mappedUser);
+        void refreshWallet(clerkUserState.user.id).finally(() => setLoading(false));
+      }
+    } else {
+      setUser(null);
+      setProfile(null);
+      setTransactions([]);
       setLoading(false);
+    }
+  }, [
+    clerkAuth?.isLoaded,
+    clerkAuth?.isSignedIn,
+    clerkUserState?.user?.id,
+    refreshWallet,
+  ]);
+
+  useEffect(() => {
+    if (isClerkConfigured || !isSupabaseConfigured || !supabase) {
+      if (!isClerkConfigured) setLoading(false);
       return;
     }
 
@@ -90,15 +129,18 @@ export function useAuthWallet() {
   );
 
   const signOut = useCallback(async () => {
-    if (!supabase) return;
     requestIdRef.current += 1;
-    const { error } = await supabase.auth.signOut();
-    if (error) throw new Error(error.message);
+    if (isClerkConfigured && clerkAuth) {
+      await clerkAuth.signOut();
+    } else if (supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw new Error(error.message);
+    }
     setUser(null);
     setProfile(null);
     setTransactions([]);
     setWalletError(null);
-  }, []);
+  }, [clerkAuth]);
 
   const redeemVoucher = useCallback(
     async (code: string) => {
